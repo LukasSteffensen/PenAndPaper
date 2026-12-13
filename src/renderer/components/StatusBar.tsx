@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { grammarClient, type GrammarStatus } from '../editor/grammar'
 import { spellClient } from '../editor/spell-client'
 import { useApp } from '../store'
+import { useAi } from '../ai/runner'
 import { fmt } from './ChapterList'
 import { LANGUAGES } from './SettingsDialog'
 
@@ -18,6 +19,9 @@ export function StatusBar({
   const sessionStart = useApp((s) => s.sessionStartWords)
   const saveState = useApp((s) => s.saveState)
   const spellOn = useApp((s) => s.settings.spellcheck)
+  const aiOn = useApp((s) => s.settings.ai.provider !== 'off')
+  const setModule = useApp((s) => s.setModule)
+  const ai = useAi((s) => s.status)
   const [spellReady, setSpellReady] = useState(spellClient.ready)
   const [grammar, setGrammar] = useState<GrammarStatus>(grammarClient.status)
   useEffect(() => spellClient.subscribe(() => setSpellReady(spellClient.ready)), [])
@@ -49,6 +53,17 @@ export function StatusBar({
               ? `${grammar.issues} grammar/style notes`
               : 'Grammar server unreachable'}
         </span>
+      )}
+      {aiOn && (
+        <button className={`ai-chip ${ai.state}`} onClick={() => setModule('ai')} title="Open the AI reader">
+          {ai.state === 'reading'
+            ? 'AI reading…'
+            : ai.state === 'error'
+              ? 'AI reader: problem'
+              : ai.state === 'done'
+                ? `AI: ${ai.run.changes.length} updates`
+                : 'AI reader on'}
+        </button>
       )}
       <span className={`save-label ${saveState}`}>
         {saveState === 'saved' ? 'Saved' : saveState === 'error' ? 'Save failed!' : 'Saving…'}

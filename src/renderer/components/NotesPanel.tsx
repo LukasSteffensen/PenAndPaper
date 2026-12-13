@@ -27,12 +27,14 @@ export function NotesPanel({ chapter, onClose }: { chapter: ChapterMeta; onClose
         </select>
       </label>
       <label className="field">
-        <span>Synopsis</span>
+        <span className="field-head">
+          Summary {chapter.summarySource?.by === 'ai' && <span className="source-tag ai">Filled by AI</span>}
+        </span>
         <textarea
-          rows={5}
+          rows={7}
           placeholder="What happens in this chapter?"
-          value={chapter.synopsis}
-          onChange={(e) => updateChapter(chapter.id, { synopsis: e.target.value })}
+          value={chapter.summary}
+          onChange={(e) => updateChapter(chapter.id, { summary: e.target.value, summarySource: undefined })}
         />
       </label>
       <label className="field grow">

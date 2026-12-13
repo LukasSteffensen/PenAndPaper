@@ -20,7 +20,18 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
   either a local server on your PC (private) or the public server. Off by default.
 - **Find and replace** (Ctrl+F / Ctrl+H), **focus mode** (F11), word counts per chapter, book and session,
   a word goal, chapter status (idea/draft/revised/final), synopsis and notes per chapter.
-- **Chapter overview** board with cards per chapter.
+- **Chapter overview** board with a card per chapter and its summary.
+- **Plan:** an outline in parts (acts) and beats, drag beats between parts, link beats to chapters.
+- **Lore:** a wiki of entries by category (place, faction, history, magic, item, creature, culture) with tags.
+- **Map:** load an image of your world, pin places on it (scroll to zoom, drag to pan, drag pins to move).
+  Each place lists the characters whose location mentions it.
+- **AI reader:** reads your chapters and fills in characters (info, equipment, location, goal), lore, places,
+  plan beats and chapter summaries. Use Claude with your own API key (stored encrypted on your PC), or a
+  local model through [Ollama](https://ollama.com) so nothing leaves your PC. It reads a chapter
+  automatically about 90 seconds after you stop writing, or on demand. Every AI-filled field is tagged
+  "Filled by AI", and each read is listed on the AI reader page where it can be undone.
+- **Characters:** a sheet per character with aliases, role, general information, what they are currently
+  equipped with, location, current goal and notes. Character names are never flagged as misspelled.
 - **Autosave** (and Ctrl+S), atomic file writes, deleted chapters go to `chapters/.trash`.
 - **Export** to Markdown, HTML (opens in Word) or plain text.
 - Light, sepia and dark themes; adjustable font, size and page width.
@@ -29,15 +40,21 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 
 1. Writing area ✅
 2. Private repo and Windows installer ✅
-3. Characters: general info, currently equipped with, location, current goal
-4. Chapter summaries
-5. Planning: story outline
-6. Lore wiki
-7. World map with pinned places
-8. AI reader that keeps sections 3 to 7 up to date from the manuscript
+3. Characters: general info, currently equipped with, location, current goal ✅
+4. Chapter summaries ✅
+5. Planning: story outline ✅
+6. Lore wiki ✅
+7. World map with pinned places ✅
+8. AI reader that keeps sections 3 to 7 up to date from the manuscript ✅
 
 **AI rule:** the AI only *reads* the manuscript. It never writes, rewrites or suggests changes to the book text.
-This is enforced in code: the AI module has read-only access to chapters and can only write to the side sections.
+This is enforced in code:
+- `electron/ai/` (which talks to the model) only imports read functions; a unit test fails if it ever writes files.
+- The model must answer in a fixed schema (`electron/ai/schema.ts`) that only describes side-section updates.
+- `src/renderer/ai/apply.ts` (which applies the answer) has no access to chapter text.
+- The end-to-end test checks the chapter file is byte-for-byte unchanged after an AI read.
+- The AI never overwrites a chapter summary you wrote yourself, and a read of an earlier chapter never
+  overwrites a character's current location, equipment or goal set from a later chapter.
 
 ## Book folder format
 
@@ -46,7 +63,13 @@ My Book/
   pen-and-paper.json     title, author, language, chapter order and metadata, book dictionary
   chapters/<id>.json     chapter text (TipTap/ProseMirror JSON)
   chapters/.trash/       deleted chapters
-  characters/ lore/ maps/  reserved for upcoming modules
+  characters/<id>.json   one file per character
+  plan/<id>.json         one file per part of the outline, with its beats
+  lore/<id>.json         one file per lore entry
+  places/<id>.json       one file per map place (pin position as 0..1 fractions of the image)
+  maps/world.<ext>       the world map image
+  ai-history/<id>.json   one file per AI read, with every change it made (for undo)
+Deleted items go to a .trash folder next to them.
 ```
 
 You can put a book folder in git, OneDrive or Dropbox for backup and sync.

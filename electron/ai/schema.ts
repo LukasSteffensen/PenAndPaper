@@ -1,0 +1,46 @@
+// The only shape the AI reader may answer with. It describes side-section updates; there is no way
+// to express a change to the manuscript.
+import { z } from 'zod'
+import { LORE_CATEGORIES } from '../../src/shared/types'
+
+export const AiReadSchema = z.object({
+  chapterSummary: z
+    .string()
+    .describe('2 to 5 sentences summarising what happens in this chapter, in plain past tense.'),
+  characters: z
+    .array(
+      z.object({
+        id: z.string().nullable().describe('id of an existing character, or null for a new character'),
+        name: z.string(),
+        aliases: z.array(z.string()).nullable().describe('full list of nicknames/titles, or null if unchanged'),
+        role: z.string().nullable(),
+        generalInfo: z
+          .string()
+          .nullable()
+          .describe('full updated general information (appearance, background, personality, relationships), or null'),
+        equipment: z.array(z.string()).nullable().describe('full list of what they carry/wear at the END of this chapter, or null'),
+        location: z.string().nullable().describe('where they are at the END of this chapter, or null'),
+        currentGoal: z.string().nullable().describe('what they want at the END of this chapter, or null')
+      })
+    )
+    .describe('Only characters that appear or are meaningfully mentioned, and only with fields that changed.'),
+  lore: z.array(
+    z.object({
+      id: z.string().nullable(),
+      title: z.string(),
+      category: z.enum(LORE_CATEGORIES),
+      content: z.string().nullable().describe('full updated entry text, or null if unchanged'),
+      tags: z.array(z.string()).nullable()
+    })
+  ),
+  places: z.array(
+    z.object({
+      id: z.string().nullable(),
+      name: z.string(),
+      description: z.string().nullable().describe('full updated description, or null if unchanged')
+    })
+  ),
+  beatsHappened: z.array(z.string()).describe('ids of planned beats from the outline that happen in this chapter')
+})
+
+export type AiRead = z.infer<typeof AiReadSchema>

@@ -6,6 +6,7 @@ import { Workspace } from './components/Workspace'
 import { SettingsDialog } from './components/SettingsDialog'
 import { spellClient } from './editor/spell-client'
 import { grammarClient } from './editor/grammar'
+import { useEntities } from './entities'
 
 export default function App() {
   const { init, settings, settingsLoaded, project, settingsOpen } = useApp()
@@ -16,6 +17,25 @@ export default function App() {
     init()
     api().app.onBeforeClose(() => useApp.getState().flushAll())
   }, [init])
+
+  // Load characters (and later other sections) with the project, and save them on close.
+  const projectPath = project?.path
+  useEffect(() => {
+    if (!projectPath) {
+      useEntities.getState().clear()
+      return
+    }
+    useEntities.getState().load(projectPath).catch((err) => console.error('Could not load sections', err))
+    return useApp.getState().registerFlush(() => useEntities.getState().flush())
+  }, [projectPath])
+
+  // Character names and aliases are never flagged as misspelled.
+  const characters = useEntities((s) => s.characters)
+  useEffect(() => {
+    const words = new Set<string>()
+    for (const c of characters) for (const n of [c.name, ...c.aliases]) for (const w of n.split(/\s+/)) if (w) words.add(w)
+    spellClient.setKnownNames([...words])
+  }, [characters])
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { api } from '../api'
 import type { SpellLanguage, Theme } from '../../shared/types'
 import { grammarClient, type GrammarStatus } from '../editor/grammar'
 import { spellClient } from '../editor/spell-client'
@@ -202,11 +203,111 @@ export function SettingsDialog() {
         )}
       </section>
 
+      <AiSettingsSection />
+
       <div className="modal-actions">
         <button className="primary" onClick={close}>
           Done
         </button>
       </div>
     </Modal>
+  )
+}
+
+function AiSettingsSection() {
+  const { settings, updateSettings } = useApp()
+  const ai = settings.ai
+  const setAi = (patch: Partial<typeof ai>) => updateSettings({ ai: { ...ai, ...patch } })
+  const [hasKey, setHasKey] = useState<boolean | null>(null)
+  const [key, setKey] = useState('')
+  useEffect(() => {
+    api().ai.hasClaudeKey().then(setHasKey)
+  }, [])
+
+  return (
+    <section className="settings-section">
+      <h3>AI reader</h3>
+      <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
+        Reads your chapters and fills in characters, lore, places, the plan and chapter summaries. It never writes or
+        changes your text.
+      </p>
+      <label className="field">
+        <span>AI</span>
+        <select value={ai.provider} onChange={(e) => setAi({ provider: e.target.value as typeof ai.provider })}>
+          <option value="off">Off</option>
+          <option value="claude">Claude (your API key, online)</option>
+          <option value="ollama">Ollama (local model, private)</option>
+        </select>
+      </label>
+      {ai.provider === 'claude' && (
+        <>
+          <div className="field">
+            <span>Claude API key</span>
+            {hasKey ? (
+              <div className="row-gap">
+                <span className="hint" style={{ margin: 0, alignSelf: 'center' }}>
+                  A key is saved (encrypted on this PC).
+                </span>
+                <button onClick={() => api().ai.setClaudeKey(null).then(() => setHasKey(false))}>Remove key</button>
+              </div>
+            ) : (
+              <div className="row-gap">
+                <input
+                  type="password"
+                  placeholder="sk-ant-…"
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  style={{ flex: 1 }}
+                />
+                <button
+                  className="primary"
+                  disabled={!key.trim()}
+                  onClick={() =>
+                    api()
+                      .ai.setClaudeKey(key)
+                      .then(() => {
+                        setKey('')
+                        setHasKey(true)
+                      })
+                  }
+                >
+                  Save key
+                </button>
+              </div>
+            )}
+            <p className="hint">
+              Create a key at console.anthropic.com (Settings, API keys). Usage is billed to that account. Chapter text
+              is sent to Anthropic when a chapter is read.
+            </p>
+          </div>
+          <label className="field">
+            <span>Model</span>
+            <input value={ai.claudeModel} onChange={(e) => setAi({ claudeModel: e.target.value.trim() })} />
+          </label>
+        </>
+      )}
+      {ai.provider === 'ollama' && (
+        <>
+          <label className="field">
+            <span>Ollama URL</span>
+            <input value={ai.ollamaUrl} onChange={(e) => setAi({ ollamaUrl: e.target.value.trim() })} />
+          </label>
+          <label className="field">
+            <span>Model</span>
+            <input value={ai.ollamaModel} onChange={(e) => setAi({ ollamaModel: e.target.value.trim() })} />
+          </label>
+          <p className="hint">
+            Install Ollama from ollama.com, then run for example <code>ollama pull qwen2.5:14b</code>. Bigger models give
+            better results. Nothing leaves your PC.
+          </p>
+        </>
+      )}
+      {ai.provider !== 'off' && (
+        <label className="check">
+          <input type="checkbox" checked={ai.auto} onChange={(e) => setAi({ auto: e.target.checked })} />
+          Read a chapter automatically after I stop writing for a while
+        </label>
+      )}
+    </section>
   )
 }

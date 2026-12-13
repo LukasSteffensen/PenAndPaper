@@ -4,6 +4,7 @@ import { _electron as electron } from 'playwright'
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import http from 'node:http'
 
 const work = mkdtempSync(path.join(tmpdir(), 'pen-e2e-'))
 const shots = process.env.SHOTS_DIR
@@ -11,7 +12,12 @@ const app = await electron.launch({
   // APP_EXEC lets the test run against a packaged build instead of the source folder.
   ...(process.env.APP_EXEC ? { executablePath: process.env.APP_EXEC } : {}),
   args: [...(process.env.APP_EXEC ? [] : ['.']), '--no-sandbox', ...(process.env.CI_HEADLESS ? ['--disable-gpu', '--use-gl=swiftshader'] : [])],
-  env: { ...process.env, PEN_USER_DATA: path.join(work, 'userdata'), PEN_TEST_CREATE_DIR: work }
+  env: {
+    ...process.env,
+    PEN_USER_DATA: path.join(work, 'userdata'),
+    PEN_TEST_CREATE_DIR: work,
+    PEN_TEST_MAP_IMAGE: path.resolve('build/icon.png')
+  }
 })
 const assert = (cond, msg) => {
   if (!cond) throw new Error('Assertion failed: ' + msg)
@@ -86,18 +92,143 @@ try {
   // Overview.
   await win.getByTitle('Chapter overview').click()
   assert((await win.locator('.chapter-card:not(.add-card)').count()) === 2, 'overview shows chapter cards')
-  await win.locator('.card-synopsis').first().fill('Our hero meets a dragon.')
+  await win.locator('.card-summary').first().fill('Our hero meets a dragon.')
   if (shots) await win.screenshot({ path: `${shots}/4-overview.png` })
   await win.waitForTimeout(1000)
   const meta2 = JSON.parse(readFileSync(path.join(bookDir, 'pen-and-paper.json'), 'utf8'))
-  assert(meta2.chapters[0].synopsis === 'Our hero meets a dragon.', 'synopsis saved')
+  assert(meta2.chapters[0].summary === 'Our hero meets a dragon.', 'summary saved')
   assert(meta2.chapters[1].wordCount === 5, `second chapter word count (${meta2.chapters[1].wordCount})`)
   assert(readdirSync(path.join(bookDir, 'chapters')).filter((f) => f.endsWith('.json')).length === 2, 'two chapter files')
+
+  // Characters.
+  await win.getByTitle('Characters', { exact: true }).click()
+  await win.getByRole('button', { name: 'Add your first character' }).click()
+  await win.getByPlaceholder('Name', { exact: true }).fill('Mira Dragn')
+  await win.getByPlaceholder('Protagonist, mentor, rival…').fill('Protagonist')
+  await win.getByPlaceholder('Add an item, press Enter').fill('Silver sword')
+  await win.keyboard.press('Enter')
+  await win.getByPlaceholder('Where are they now?').fill('The Ashen Keep')
+  await win.getByPlaceholder('What do they want right now?').fill('Find her brother')
+  if (shots) await win.screenshot({ path: `${shots}/6-characters.png` })
+  await win.waitForTimeout(1200)
+  const charDir = path.join(bookDir, 'characters')
+  const charFiles = readdirSync(charDir).filter((f) => f.endsWith('.json'))
+  assert(charFiles.length === 1, 'character saved as its own file')
+  const ch = JSON.parse(readFileSync(path.join(charDir, charFiles[0]), 'utf8'))
+  assert(ch.name === 'Mira Dragn' && ch.equipment[0] === 'Silver sword' && ch.location === 'The Ashen Keep', 'character fields saved')
+  await win.getByTitle('Manuscript').click()
+  await win.locator('.chapter-row').nth(0).click()
+  await win.waitForTimeout(800)
+  const bad3 = await win.locator('.spell-error').allTextContents()
+  assert(!bad3.includes('dragn'.replace('d', 'D')) && !bad3.includes('Dragn'), `character names not flagged: ${bad3.join(', ')}`)
+
+  // Plan.
+  await win.getByTitle('Plan', { exact: true }).click()
+  await win.getByRole('button', { name: 'Start with three acts' }).click()
+  assert((await win.locator('.plan-column').count()) === 3, 'three acts created')
+  await win.locator('.plan-column').first().getByRole('button', { name: 'Add beat' }).click()
+  await win.getByPlaceholder('Beat title').fill('Mira finds the map')
+  await win.locator('.link-chapter').first().selectOption({ label: 'Chapter 1' })
+  if (shots) await win.screenshot({ path: `${shots}/7-plan.png` })
+
+  // Lore.
+  await win.getByTitle('Lore', { exact: true }).click()
+  await win.getByRole('button', { name: 'Add your first entry' }).click()
+  await win.getByPlaceholder('Title', { exact: true }).fill('The Ashen Keep')
+  await win.locator('.sheet-head select').selectOption('Place')
+  await win.getByPlaceholder('Everything worth knowing…').fill('A ruined fortress on the northern cliffs.')
+  if (shots) await win.screenshot({ path: `${shots}/8-lore.png` })
+
+  // Map.
+  await win.getByTitle('Map', { exact: true }).click()
+  await win.getByRole('button', { name: 'Choose map image…' }).first().click()
+  await win.locator('.map-canvas img').waitFor()
+  await win.getByRole('button', { name: 'Add place', exact: true }).click()
+  const vp = await win.locator('.map-viewport').boundingBox()
+  await win.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 2)
+  await win.locator('.place-details .sheet-title').fill('The Ashen Keep')
+  await win.waitForTimeout(300)
+  assert((await win.locator('.place-details .chip').allTextContents()).includes('Mira Dragn'), 'map shows characters at a place')
+  if (shots) await win.screenshot({ path: `${shots}/9-map.png` })
+  await win.waitForTimeout(1200)
+  for (const kind of ['plan', 'lore', 'places']) {
+    const n = readdirSync(path.join(bookDir, kind)).filter((f) => f.endsWith('.json')).length
+    assert(n > 0, `${kind} saved to disk (${n} files)`)
+  }
+  const placeFile = readdirSync(path.join(bookDir, 'places')).find((f) => f.endsWith('.json'))
+  const place = JSON.parse(readFileSync(path.join(bookDir, 'places', placeFile), 'utf8'))
+  assert(place.x > 0.3 && place.x < 0.7 && place.y > 0.3 && place.y < 0.7, `pin position saved (${place.x.toFixed(2)}, ${place.y.toFixed(2)})`)
+  assert(readdirSync(path.join(bookDir, 'maps')).some((f) => f.startsWith('world.')), 'map image copied into the book')
+
+  // AI reader, against a fake local Ollama server.
+  const requests = []
+  const server = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', () => {
+      requests.push(JSON.parse(body))
+      const answer = {
+        chapterSummary: 'Mira sets out and meets a dragon.',
+        characters: [
+          { id: null, name: 'Mira Dragn', aliases: null, role: null, generalInfo: null,
+            equipment: ['Silver sword', 'Old map'], location: null, currentGoal: 'Reach the Ember Order' },
+          { id: null, name: 'Fyrlocke', aliases: null, role: 'Dragon', generalInfo: 'A dragon.', equipment: null, location: null, currentGoal: null }
+        ],
+        lore: [{ id: null, title: 'The Ember Order', category: 'Faction', content: 'An order of knights.', tags: null }],
+        places: [],
+        beatsHappened: []
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(answer) } }))
+    })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const aiUrl = `http://127.0.0.1:${server.address().port}`
+  const chapterId = meta.chapters[0].id
+  const chapterPath = path.join(bookDir, 'chapters', `${chapterId}.json`)
+
+  await win.getByTitle('Settings').click()
+  await win.locator('.settings-section select').filter({ hasText: 'Ollama' }).selectOption('ollama')
+  const urlInput = win.locator('.field', { hasText: 'Ollama URL' }).locator('input')
+  await urlInput.fill(aiUrl)
+  await win.getByText('Read a chapter automatically').click() // turn auto off for the test
+  await win.getByRole('button', { name: 'Done', exact: true }).click()
+  await win.waitForTimeout(800)
+  const chapterBefore = readFileSync(chapterPath, 'utf8')
+
+  await win.getByTitle('AI reader', { exact: true }).click()
+  await win.getByRole('button', { name: /^Read “Chapter 1” now$/ }).click()
+  await win.locator('.ai-run').first().waitFor({ timeout: 15000 })
+  if (shots) await win.screenshot({ path: `${shots}/10-ai.png` })
+  assert(requests.length === 1 && JSON.stringify(requests[0].messages).includes('Once upon a time'), 'AI was sent the chapter text')
+  assert(JSON.stringify(requests[0].messages).includes('Never write, continue, rewrite or edit the story'), 'AI prompt forbids writing')
+  await win.waitForTimeout(1200)
+  assert(readFileSync(chapterPath, 'utf8') === chapterBefore, 'manuscript file untouched by the AI')
+  const charsAfter = readdirSync(charDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(charDir, f), 'utf8')))
+  const mira = charsAfter.find((c) => c.name === 'Mira Dragn')
+  assert(mira.currentGoal === 'Reach the Ember Order' && mira.equipment.includes('Old map'), 'AI updated the existing character')
+  assert(mira.fieldSources.currentGoal.by === 'ai' && mira.fieldSources.currentGoal.chapterId === chapterId, 'AI update tagged with its chapter')
+  assert(charsAfter.some((c) => c.name === 'Fyrlocke'), 'AI added a new character')
+  const meta3 = JSON.parse(readFileSync(path.join(bookDir, 'pen-and-paper.json'), 'utf8'))
+  assert(meta3.chapters[0].summary === 'Our hero meets a dragon.', 'AI did not overwrite the summary you wrote')
+  assert(meta3.chapters[1].summary === '', 'other chapters untouched')
+
+  await win.getByTitle('Characters', { exact: true }).click()
+  await win.locator('.chapter-row', { hasText: 'Mira Dragn' }).click()
+  assert((await win.locator('.source-tag.ai').count()) >= 2, 'character sheet shows "Filled by AI" tags')
+  if (shots) await win.screenshot({ path: `${shots}/11-ai-character.png` })
+
+  await win.getByTitle('AI reader', { exact: true }).click()
+  await win.locator('.ai-run').first().getByRole('button', { name: 'Undo' }).click()
+  await win.waitForTimeout(1200)
+  const charsUndone = readdirSync(charDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(charDir, f), 'utf8')))
+  assert(charsUndone.length === 1 && charsUndone[0].currentGoal === 'Find her brother', 'undo restores the AI changes')
+  server.close()
 
   // Settings + dark theme.
   await win.getByTitle('Settings').click()
   await win.locator('.modal select').filter({ hasText: 'Light' }).selectOption('dark')
-  await win.getByRole('button', { name: 'Done' }).click()
+  await win.getByRole('button', { name: 'Done', exact: true }).click()
   await win.getByTitle('Manuscript').click()
   await win.locator('.ProseMirror').waitFor()
   if (shots) await win.screenshot({ path: `${shots}/5-dark.png` })

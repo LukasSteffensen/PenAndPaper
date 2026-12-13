@@ -14,7 +14,11 @@ export type ChapterStatus = 'idea' | 'draft' | 'revised' | 'final'
 export interface ChapterMeta {
   id: string
   title: string
-  synopsis: string
+  /** What happens in the chapter. Can be written by you or filled in by the AI reader. */
+  summary: string
+  summarySource?: FieldSource
+  /** Hash of the chapter text the AI reader last read, so unchanged chapters aren't read again. */
+  aiReadHash?: string
   notes: string
   status: ChapterStatus
   wordCount: number
@@ -30,7 +34,8 @@ export type SpellLanguage = 'en-US' | 'en-GB' | 'de-DE' | 'da-DK'
  * Folder layout:
  *   pen-and-paper.json   this file
  *   chapters/<id>.json   chapter content (TipTap JSON)
- *   characters/, lore/, maps/   reserved for upcoming modules
+ *   characters/, plan/, lore/, places/   one JSON file per item
+ *   maps/world.<ext>   the world map image
  */
 export interface ProjectMeta {
   formatVersion: 1
@@ -59,7 +64,19 @@ export interface GrammarSettings {
   serverUrl: string
 }
 
+export type AiProvider = 'off' | 'claude' | 'ollama'
+
+export interface AiSettings {
+  provider: AiProvider
+  /** Read a chapter automatically after you pause writing. */
+  auto: boolean
+  claudeModel: string
+  ollamaUrl: string
+  ollamaModel: string
+}
+
 export interface AppSettings {
+  ai: AiSettings
   theme: Theme
   editorFont: 'serif' | 'sans' | 'mono'
   editorFontSize: number
@@ -70,6 +87,13 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  ai: {
+    provider: 'off',
+    auto: true,
+    claudeModel: 'claude-opus-5-5',
+    ollamaUrl: 'http://localhost:11434',
+    ollamaModel: 'llama3.1'
+  },
   theme: 'light',
   editorFont: 'serif',
   editorFontSize: 18,
@@ -106,6 +130,132 @@ export interface ExportFile {
   filters: { name: string; extensions: string[] }[]
 }
 
+// ---------- World entities (characters, and later lore, plan, places) ----------
+
+/** Who last changed a field, and from which chapter. Lets the AI reader (later) show where info came from. */
+export interface FieldSource {
+  by: 'user' | 'ai'
+  chapterId?: string
+  at: string
+}
+
+export interface EntityBase {
+  id: string
+  createdAt: string
+  updatedAt: string
+  fieldSources: Record<string, FieldSource>
+}
+
+export interface Character extends EntityBase {
+  name: string
+  aliases: string[]
+  role: string
+  generalInfo: string
+  equipment: string[]
+  location: string
+  currentGoal: string
+  notes: string
+}
+
+export type BeatStatus = 'planned' | 'written' | 'cut'
+
+export interface PlanBeat {
+  id: string
+  title: string
+  description: string
+  status: BeatStatus
+  /** Chapters where this beat happens (or should happen). */
+  chapterIds: string[]
+}
+
+/** A part of the outline, e.g. an act. Holds an ordered list of beats. */
+export interface PlanSection extends EntityBase {
+  title: string
+  description: string
+  order: number
+  beats: PlanBeat[]
+}
+
+export const LORE_CATEGORIES = ['Place', 'Faction', 'History', 'Magic', 'Item', 'Creature', 'Culture', 'Other'] as const
+export type LoreCategory = (typeof LORE_CATEGORIES)[number]
+
+export interface LoreEntry extends EntityBase {
+  title: string
+  category: LoreCategory
+  content: string
+  tags: string[]
+}
+
+/** A place on the world map. x and y are 0..1 fractions of the map image, or null if not pinned yet. */
+export interface Place extends EntityBase {
+  name: string
+  description: string
+  x: number | null
+  y: number | null
+}
+
+// ---------- AI reader ----------
+
+/**
+ * What the AI reader proposes after reading one chapter. It can only describe the side sections:
+ * there is deliberately no field for manuscript text. `null` means "no change".
+ */
+export interface AiReadResult {
+  chapterSummary: string
+  characters: {
+    id: string | null
+    name: string
+    aliases: string[] | null
+    role: string | null
+    generalInfo: string | null
+    equipment: string[] | null
+    location: string | null
+    currentGoal: string | null
+  }[]
+  lore: { id: string | null; title: string; category: LoreCategory; content: string | null; tags: string[] | null }[]
+  places: { id: string | null; name: string; description: string | null }[]
+  beatsHappened: string[]
+}
+
+export interface AiReadResponse {
+  result: AiReadResult
+  /** Hash of the chapter text that was read (see shared/hash.ts). */
+  textHash: string
+  model: string
+}
+
+export interface AiChange {
+  kind: EntityKind | 'chapter'
+  id: string
+  label: string
+  field: string
+  before: unknown
+  after: unknown
+  /** True if the item was created by this run. */
+  created?: boolean
+  beforeSource?: FieldSource
+}
+
+/** A record of one AI read, so its changes can be reviewed and undone. */
+export interface AiRun extends EntityBase {
+  chapterId: string
+  chapterTitle: string
+  provider: AiProvider
+  model: string
+  changes: AiChange[]
+  undone: boolean
+}
+
+/** Entity kinds, each stored as one JSON file per item in a folder of the same name. */
+export interface EntityKinds {
+  characters: Character
+  plan: PlanSection
+  lore: LoreEntry
+  places: Place
+  'ai-history': AiRun
+}
+export type EntityKind = keyof EntityKinds
+
 /** The API exposed to the renderer through the preload script (window.api). */
 export interface PenApi {
   settings: {
@@ -123,6 +273,22 @@ export interface PenApi {
     read(projectPath: string, id: string): Promise<ChapterFile | null>
     write(projectPath: string, file: ChapterFile): Promise<void>
     remove(projectPath: string, id: string): Promise<void>
+  }
+  entities: {
+    list<K extends EntityKind>(projectPath: string, kind: K): Promise<EntityKinds[K][]>
+    write<K extends EntityKind>(projectPath: string, kind: K, entity: EntityKinds[K]): Promise<void>
+    remove(projectPath: string, kind: EntityKind, id: string): Promise<void>
+  }
+  ai: {
+    hasClaudeKey(): Promise<boolean>
+    setClaudeKey(key: string | null): Promise<void>
+    /** Reads one chapter (from disk, read-only) and returns proposed updates for the side sections. */
+    readChapter(projectPath: string, chapterId: string, settings: AiSettings): Promise<AiReadResponse>
+  }
+  map: {
+    /** Lets the user pick an image, copies it into the book's maps/ folder and returns it as a data URL. */
+    chooseImage(projectPath: string): Promise<string | null>
+    loadImage(projectPath: string): Promise<string | null>
   }
   dictionary: {
     load(lang: SpellLanguage): Promise<{ aff: string; dic: string }>

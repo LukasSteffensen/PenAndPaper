@@ -120,7 +120,7 @@ export function Toolbar({ editor, onFind, notesOpen, onToggleNotes }: Props) {
       <Btn title="Find and replace (Ctrl+F)" onClick={onFind}>
         ⌕
       </Btn>
-      <Btn title="Chapter notes and synopsis" active={notesOpen} onClick={onToggleNotes}>
+      <Btn title="Chapter summary and notes" active={notesOpen} onClick={onToggleNotes}>
         <Icon.notes />
       </Btn>
       <Btn

@@ -1,0 +1,177 @@
+// The AI reader page: read chapters on demand and review (or undo) everything the AI filled in.
+import { useState } from 'react'
+import type { AiChange, AiRun } from '../../shared/types'
+import { readChapters, useAi } from '../ai/runner'
+import { undoRun } from '../ai/apply'
+import { useEntities } from '../entities'
+import { useApp } from '../store'
+
+const FIELD_LABEL: Record<string, string> = {
+  created: 'Added',
+  generalInfo: 'General information',
+  equipment: 'Currently equipped with',
+  location: 'Location',
+  currentGoal: 'Current goal',
+  aliases: 'Also known as',
+  role: 'Role',
+  content: 'Description',
+  description: 'Description',
+  tags: 'Tags',
+  category: 'Category',
+  summary: 'Chapter summary',
+  beats: 'Beats marked as written'
+}
+
+const KIND_LABEL: Record<AiChange['kind'], string> = {
+  characters: 'Character',
+  lore: 'Lore',
+  places: 'Place',
+  plan: 'Plan',
+  chapter: 'Chapter',
+  'ai-history': ''
+}
+
+const show = (v: unknown): string => {
+  if (Array.isArray(v)) {
+    if (v.length && typeof v[0] === 'object') return `${v.filter((b) => (b as { status?: string }).status === 'written').length} written`
+    return v.join(', ') || '(none)'
+  }
+  if (v === null || v === undefined || v === '') return '(empty)'
+  return String(v)
+}
+
+export function AiModule() {
+  const { settings, project, activeChapterId, setSettingsOpen } = useApp()
+  const status = useAi((s) => s.status)
+  const history = useEntities((s) => s['ai-history'])
+  const runs = [...history].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  if (!project) return null
+  const chapters = project.meta.chapters
+  const active = chapters.find((c) => c.id === activeChapterId)
+  const provider = settings.ai.provider
+  const busy = status.state === 'reading'
+
+  return (
+    <div className="overview">
+      <header className="overview-head">
+        <div>
+          <h1>AI reader</h1>
+          <p className="muted ai-rule">
+            The AI only reads your chapters to fill in characters, lore, places, the plan and chapter summaries. It never
+            writes, rewrites or comments on your text.
+          </p>
+        </div>
+      </header>
+
+      {provider === 'off' ? (
+        <div className="ai-card">
+          <p>The AI reader is off. Pick Claude or a local Ollama model in Settings to turn it on.</p>
+          <button className="primary" onClick={() => setSettingsOpen(true)}>
+            Open settings
+          </button>
+        </div>
+      ) : (
+        <div className="ai-card">
+          <p className="muted">
+            Using {provider === 'claude' ? `Claude (${settings.ai.claudeModel})` : `Ollama (${settings.ai.ollamaModel})`}.{' '}
+            {settings.ai.auto
+              ? 'Chapters are read automatically about a minute and a half after you stop writing.'
+              : 'Automatic reading is off; use the buttons below.'}
+            {provider === 'claude' && ' Chapter text is sent to Anthropic when it is read.'}
+          </p>
+          <div className="row-gap">
+            <button className="primary" disabled={busy || !active} onClick={() => active && readChapters([active.id])}>
+              Read {active ? `“${active.title}”` : 'current chapter'} now
+            </button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                confirm(`Read all ${chapters.length} chapters in order? This makes one AI request per chapter.`) &&
+                readChapters(chapters.map((c) => c.id))
+              }
+            >
+              Read the whole book
+            </button>
+          </div>
+          <AiStatusLine />
+        </div>
+      )}
+
+      <h2 className="section-title">History</h2>
+      {runs.length === 0 ? (
+        <p className="muted">Nothing yet. Each time the AI reads a chapter, its updates show up here and can be undone.</p>
+      ) : (
+        <div className="ai-runs">
+          {runs.map((r) => (
+            <RunCard key={r.id} run={r} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function AiStatusLine() {
+  const status = useAi((s) => s.status)
+  if (status.state === 'idle') return null
+  if (status.state === 'reading')
+    return (
+      <p className="ai-status reading">
+        Reading “{status.chapterTitle}”…{status.queued ? ` (${status.queued} more queued)` : ''}
+      </p>
+    )
+  if (status.state === 'error')
+    return (
+      <p className="ai-status error">
+        {status.chapterTitle ? `Couldn't read “${status.chapterTitle}”: ` : ''}
+        {status.message}
+      </p>
+    )
+  return (
+    <p className="ai-status">
+      Read “{status.run.chapterTitle}”: {status.run.changes.length ? `${status.run.changes.length} updates` : 'nothing new'}.
+    </p>
+  )
+}
+
+function RunCard({ run }: { run: AiRun }) {
+  const [open, setOpen] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const when = new Date(run.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return (
+    <article className={`ai-run ${run.undone ? 'undone' : ''}`}>
+      <header className="row-between">
+        <button className="link run-toggle" onClick={() => setOpen((o) => !o)}>
+          {open ? '▾' : '▸'} <strong>{run.chapterTitle}</strong>
+          <span className="muted">
+            {' '}
+            · {when} · {run.changes.length} {run.changes.length === 1 ? 'update' : 'updates'}
+            {run.undone ? ' · undone' : ''}
+          </span>
+        </button>
+        {!run.undone && run.changes.length > 0 && (
+          <button
+            onClick={async () => {
+              const skipped = await undoRun(run)
+              setNote(skipped ? `Undone. ${skipped} field(s) you edited since were kept.` : 'Undone.')
+            }}
+          >
+            Undo
+          </button>
+        )}
+      </header>
+      {note && <p className="hint">{note}</p>}
+      {open && (
+        <ul className="ai-changes">
+          {run.changes.map((c, i) => (
+            <li key={i}>
+              <span className="change-kind">{KIND_LABEL[c.kind]}</span> <strong>{c.label}</strong>
+              {c.field !== 'created' && <> · {FIELD_LABEL[c.field] ?? c.field}: </>}
+              {c.field === 'created' ? ' (new)' : <span className="change-after">{show(c.after)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  )
+}

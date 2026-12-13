@@ -43,6 +43,9 @@ interface AppState {
 }
 
 const flushers = new Set<() => Promise<void>>()
+/** Set by the AI runner to cancel pending automatic reads (avoids a circular import). */
+export let onCloseProject: (() => void) | undefined
+export const setOnCloseProject = (fn: () => void) => (onCloseProject = fn)
 let metaTimer: ReturnType<typeof setTimeout> | undefined
 let metaDirty = false
 
@@ -114,6 +117,7 @@ export const useApp = create<AppState>((set, get) => {
 
     async closeProject() {
       await get().flushAll()
+      onCloseProject?.()
       set({ project: null, activeChapterId: null })
     },
 
@@ -149,7 +153,7 @@ export const useApp = create<AppState>((set, get) => {
         const chapter: ChapterMeta = {
           id,
           title: `Chapter ${m.chapters.length + 1}`,
-          synopsis: '',
+          summary: '',
           notes: '',
           status: 'draft',
           wordCount: 0,

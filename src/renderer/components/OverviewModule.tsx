@@ -56,10 +56,10 @@ export function OverviewModule() {
               />
             </header>
             <textarea
-              className="card-synopsis"
-              placeholder="Synopsis…"
-              value={c.synopsis}
-              onChange={(e) => updateChapter(c.id, { synopsis: e.target.value })}
+              className="card-summary"
+              placeholder="Summary: what happens in this chapter…"
+              value={c.summary}
+              onChange={(e) => updateChapter(c.id, { summary: e.target.value, summarySource: undefined })}
             />
             <footer>
               <select

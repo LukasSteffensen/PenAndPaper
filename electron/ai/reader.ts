@@ -1,0 +1,172 @@
+// The AI reader. It READS the manuscript and returns proposed updates for the side sections.
+//
+// Rule: the AI never writes, rewrites or suggests changes to the book text. This module therefore only
+// imports read functions from the project store (a unit test checks this), and its output schema has no
+// field for manuscript text. Applying the updates happens in the renderer, which only touches the side
+// sections and the chapter summary.
+import Anthropic from '@anthropic-ai/sdk'
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
+import { net } from 'electron'
+import { z } from 'zod'
+import { listEntities, openProject, readChapter } from '../project-store'
+import type { AiReadResponse, AiReadResult, AiSettings, Character, LoreEntry, Place, PlanSection } from '../../src/shared/types'
+import { docToText } from '../../src/renderer/lib/text'
+import { AiReadSchema } from './schema'
+import { hashText } from '../../src/shared/hash'
+
+const SYSTEM_PROMPT = `You are the continuity keeper for a novel in progress. You read one chapter at a time and keep the author's reference notes up to date: characters, lore, places, the outline and chapter summaries.
+
+Hard rules:
+- Never write, continue, rewrite or edit the story. Never suggest changes to the author's text, style, plot or pacing. Never give feedback or critique. You only record what the text says.
+- Only record facts that the chapter states or clearly shows. Do not invent details or guess beyond the text.
+- Write notes in the same language as the manuscript.
+
+How to update:
+- You get the current notes as JSON with ids. Reuse an existing id when the chapter is about the same character, lore entry or place (also when a nickname or alias is used). Use id null only for genuinely new ones.
+- Return only items that this chapter adds to or changes, and set every unchanged field to null.
+- For text fields (generalInfo, lore content, place description), return the full updated text: keep what is already there and work in the new facts. Keep it concise and factual.
+- location, equipment and currentGoal describe the state at the END of this chapter.
+- Minor characters who are only named in passing don't need an entry.
+- beatsHappened lists ids of outline beats that clearly take place in this chapter.`
+
+/** Load the chapter and the current notes from disk. Read-only. */
+async function gatherContext(projectPath: string, chapterId: string) {
+  const { meta } = await openProject(projectPath)
+  const index = meta.chapters.findIndex((c) => c.id === chapterId)
+  if (index === -1) throw new Error('Chapter not found')
+  const chapter = meta.chapters[index]
+  const file = await readChapter(projectPath, chapterId)
+  const text = file ? docToText(file.doc) : ''
+
+  const [characters, lore, places, plan] = await Promise.all([
+    listEntities(projectPath, 'characters') as Promise<Character[]>,
+    listEntities(projectPath, 'lore') as Promise<LoreEntry[]>,
+    listEntities(projectPath, 'places') as Promise<Place[]>,
+    listEntities(projectPath, 'plan') as Promise<PlanSection[]>
+  ])
+
+  const notes = {
+    characters: characters.map((c) => ({
+      id: c.id,
+      name: c.name,
+      aliases: c.aliases,
+      role: c.role,
+      generalInfo: c.generalInfo,
+      equipment: c.equipment,
+      location: c.location,
+      currentGoal: c.currentGoal
+    })),
+    lore: lore.map((l) => ({ id: l.id, title: l.title, category: l.category, content: l.content, tags: l.tags })),
+    places: places.map((p) => ({ id: p.id, name: p.name, description: p.description })),
+    outline: plan
+      .sort((a, b) => a.order - b.order)
+      .map((s) => ({
+        part: s.title,
+        beats: s.beats.filter((b) => b.status === 'planned').map((b) => ({ id: b.id, title: b.title, description: b.description }))
+      }))
+  }
+
+  const earlier = meta.chapters
+    .slice(0, index)
+    .filter((c) => c.summary.trim())
+    .map((c, i) => `${i + 1}. ${c.title}: ${c.summary}`)
+    .join('\n')
+
+  const user = `Book: ${meta.title}
+Language: ${meta.language}
+
+Summaries of earlier chapters:
+${earlier || '(none yet)'}
+
+Current notes (JSON):
+${JSON.stringify(notes)}
+
+Chapter ${index + 1} of ${meta.chapters.length}: "${chapter.title}"
+<chapter>
+${text}
+</chapter>
+
+Update the notes from this chapter.`
+
+  return { text, user }
+}
+
+/** Throws away anything that doesn't match the schema, so a model can never smuggle other fields through. */
+function validate(raw: unknown): AiReadResult {
+  return AiReadSchema.parse(raw)
+}
+
+async function readWithClaude(apiKey: string, model: string, user: string): Promise<AiReadResult> {
+  const client = new Anthropic({ apiKey })
+  try {
+    const response = await client.messages.parse({
+      model,
+      max_tokens: 16000,
+      output_config: { effort: 'medium', format: zodOutputFormat(AiReadSchema) },
+      system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: user }]
+    })
+    if (response.stop_reason === 'refusal') throw new Error('Claude declined to read this chapter.')
+    if (response.stop_reason === 'max_tokens') throw new Error('The answer was cut off. Try a shorter chapter.')
+    if (!response.parsed_output) throw new Error('Claude returned an answer that could not be read.')
+    return validate(response.parsed_output)
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) throw new Error('Your Claude API key was rejected. Check it in Settings.')
+    if (err instanceof Anthropic.RateLimitError) throw new Error('Claude is rate limiting requests. Try again in a minute.')
+    if (err instanceof Anthropic.APIConnectionError) throw new Error("Can't reach Claude. Check your internet connection.")
+    if (err instanceof Anthropic.APIError) throw new Error(`Claude error ${err.status}: ${err.message}`)
+    throw err
+  }
+}
+
+async function readWithOllama(baseUrl: string, model: string, user: string): Promise<AiReadResult> {
+  let res: Response
+  try {
+    res = await net.fetch(new URL('/api/chat', baseUrl).toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        format: z.toJSONSchema(AiReadSchema),
+        options: { temperature: 0, num_ctx: 32768 },
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: user }
+        ]
+      })
+    })
+  } catch {
+    throw new Error(`Can't reach Ollama at ${baseUrl}. Is it running?`)
+  }
+  if (!res.ok) {
+    const body = await res.text().catch(() => '')
+    throw new Error(`Ollama answered ${res.status}${body ? `: ${body.slice(0, 200)}` : ''}`)
+  }
+  const json = (await res.json()) as { message?: { content?: string } }
+  try {
+    return validate(JSON.parse(json.message?.content ?? ''))
+  } catch {
+    throw new Error('The local model returned an answer that could not be read. A larger model may work better.')
+  }
+}
+
+export async function aiReadChapter(
+  projectPath: string,
+  chapterId: string,
+  settings: AiSettings,
+  getClaudeKey: () => Promise<string | null>
+): Promise<AiReadResponse> {
+  const { text, user } = await gatherContext(projectPath, chapterId)
+  if (!text.trim()) throw new Error('This chapter is empty.')
+  const textHash = hashText(text)
+  if (settings.provider === 'claude') {
+    const key = await getClaudeKey()
+    if (!key) throw new Error('Add your Claude API key in Settings first.')
+    return { result: await readWithClaude(key, settings.claudeModel, user), textHash, model: settings.claudeModel }
+  }
+  if (settings.provider === 'ollama') {
+    return { result: await readWithOllama(settings.ollamaUrl, settings.ollamaModel, user), textHash, model: settings.ollamaModel }
+  }
+  throw new Error('The AI reader is turned off in Settings.')
+}
