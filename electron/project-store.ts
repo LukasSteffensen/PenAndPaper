@@ -102,6 +102,8 @@ export function normalizeMeta(raw: Partial<ProjectMeta>): ProjectMeta {
       // Older files used `synopsis` for the summary.
       summary: c.summary ?? (c as { synopsis?: string }).synopsis ?? '',
       summarySource: c.summarySource,
+      textHash: c.textHash,
+      aiReadHash: c.aiReadHash,
       notes: c.notes ?? '',
       status: c.status ?? 'draft',
       wordCount: c.wordCount ?? 0,
@@ -109,6 +111,7 @@ export function normalizeMeta(raw: Partial<ProjectMeta>): ProjectMeta {
       updatedAt: c.updatedAt ?? now
     })),
     customWords: raw.customWords ?? [],
+    aiPending: raw.aiPending ?? [],
     createdAt: raw.createdAt ?? now,
     updatedAt: raw.updatedAt ?? now
   }

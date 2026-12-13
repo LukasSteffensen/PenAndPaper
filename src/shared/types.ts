@@ -17,6 +17,8 @@ export interface ChapterMeta {
   /** What happens in the chapter. Can be written by you or filled in by the AI reader. */
   summary: string
   summarySource?: FieldSource
+  /** Hash of the chapter text as last saved (see shared/hash.ts). */
+  textHash?: string
   /** Hash of the chapter text the AI reader last read, so unchanged chapters aren't read again. */
   aiReadHash?: string
   notes: string
@@ -47,6 +49,8 @@ export interface ProjectMeta {
   chapters: ChapterMeta[]
   /** Words added to this project's dictionary (names, places, invented words). */
   customWords: string[]
+  /** Chapters changed since their last AI read, waiting for the end-of-session read. */
+  aiPending?: string[]
   createdAt: string
   updatedAt: string
 }
@@ -68,8 +72,13 @@ export type AiProvider = 'off' | 'claude' | 'ollama'
 
 export interface AiSettings {
   provider: AiProvider
-  /** Read a chapter automatically after you pause writing. */
-  auto: boolean
+  /**
+   * 'manual': only when you press "Read with AI".
+   * 'session': at the end of a writing session (closing the book, or idle for a while), read the chapters
+   * you changed by at least `minChangedWords` words since their last AI read.
+   */
+  autoMode: 'manual' | 'session'
+  minChangedWords: number
   claudeModel: string
   ollamaUrl: string
   ollamaModel: string
@@ -89,7 +98,8 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   ai: {
     provider: 'off',
-    auto: true,
+    autoMode: 'manual',
+    minChangedWords: 200,
     claudeModel: 'claude-opus-5-5',
     ollamaUrl: 'http://localhost:11434',
     ollamaModel: 'llama3.1'
@@ -284,6 +294,8 @@ export interface PenApi {
     setClaudeKey(key: string | null): Promise<void>
     /** Reads one chapter (from disk, read-only) and returns proposed updates for the side sections. */
     readChapter(projectPath: string, chapterId: string, settings: AiSettings): Promise<AiReadResponse>
+    /** How many words differ between the saved chapter and the text the AI last read (all words if never read). */
+    changedWords(projectPath: string, chapterId: string): Promise<number>
   }
   map: {
     /** Lets the user pick an image, copies it into the book's maps/ folder and returns it as a data URL. */

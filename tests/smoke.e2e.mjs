@@ -191,14 +191,23 @@ try {
   await win.locator('.settings-section select').filter({ hasText: 'Ollama' }).selectOption('ollama')
   const urlInput = win.locator('.field', { hasText: 'Ollama URL' }).locator('input')
   await urlInput.fill(aiUrl)
-  await win.getByText('Read a chapter automatically').click() // turn auto off for the test
   await win.getByRole('button', { name: 'Done', exact: true }).click()
   await win.waitForTimeout(800)
   const chapterBefore = readFileSync(chapterPath, 'utf8')
 
+  // Manual button in the editor toolbar.
+  await win.getByTitle('Manuscript').click()
+  await win.locator('.chapter-row').nth(0).click()
+  await win.locator('.ai-tool').waitFor()
+  assert((await win.locator('.ai-tool').getAttribute('class')).includes('never'), 'toolbar shows chapter not read by AI yet')
+  await win.locator('.ai-tool').click()
+  await win.waitForFunction(() => document.querySelector('.ai-tool')?.className.includes('current'), null, { timeout: 15000 })
+  assert(true, 'toolbar shows AI up to date after reading')
+  assert((await win.locator('.chapter-row').nth(0).locator('.ai-dot.current').count()) === 1, 'chapter list shows AI up to date')
+  assert((await win.locator('.chapter-row').nth(1).locator('.ai-dot.current').count()) === 0, 'other chapter not marked as read')
   await win.getByTitle('AI reader', { exact: true }).click()
-  await win.getByRole('button', { name: /^Read “Chapter 1” now$/ }).click()
   await win.locator('.ai-run').first().waitFor({ timeout: 15000 })
+  assert(readdirSync(path.join(bookDir, 'ai-cache')).length === 1, 'last-read text cached for change detection')
   if (shots) await win.screenshot({ path: `${shots}/10-ai.png` })
   assert(requests.length === 1 && JSON.stringify(requests[0].messages).includes('Once upon a time'), 'AI was sent the chapter text')
   assert(JSON.stringify(requests[0].messages).includes('Never write, continue, rewrite or edit the story'), 'AI prompt forbids writing')
@@ -223,6 +232,11 @@ try {
   await win.waitForTimeout(1200)
   const charsUndone = readdirSync(charDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(charDir, f), 'utf8')))
   assert(charsUndone.length === 1 && charsUndone[0].currentGoal === 'Find her brother', 'undo restores the AI changes')
+  // Overview filter: only the chapter not yet read by the AI.
+  await win.getByTitle('Chapter overview').click()
+  await win.locator('.overview-filters select').selectOption('ai-changed')
+  assert((await win.locator('.chapter-card:not(.add-card)').count()) === 1, 'overview filters chapters changed since AI read')
+  await win.locator('.overview-filters select').selectOption('all')
   server.close()
 
   // Settings + dark theme.

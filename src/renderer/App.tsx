@@ -7,6 +7,7 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { spellClient } from './editor/spell-client'
 import { grammarClient } from './editor/grammar'
 import { useEntities } from './entities'
+import { endSession } from './ai/runner'
 
 export default function App() {
   const { init, settings, settingsLoaded, project, settingsOpen } = useApp()
@@ -25,7 +26,11 @@ export default function App() {
       useEntities.getState().clear()
       return
     }
-    useEntities.getState().load(projectPath).catch((err) => console.error('Could not load sections', err))
+    useEntities
+      .getState()
+      .load(projectPath)
+      .then(() => endSession()) // catch up on chapters changed in the last session
+      .catch((err) => console.error('Could not load sections', err))
     return useApp.getState().registerFlush(() => useEntities.getState().flush())
   }, [projectPath])
 

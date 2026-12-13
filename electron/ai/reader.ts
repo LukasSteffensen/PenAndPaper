@@ -12,6 +12,7 @@ import { listEntities, openProject, readChapter } from '../project-store'
 import type { AiReadResponse, AiReadResult, AiSettings, Character, LoreEntry, Place, PlanSection } from '../../src/shared/types'
 import { docToText } from '../../src/renderer/lib/text'
 import { AiReadSchema } from './schema'
+import { RECENT_SUMMARIES, firstName, firstSentence, mentionChecker, protectUnseenText } from './context'
 import { hashText } from '../../src/shared/hash'
 
 const SYSTEM_PROMPT = `You are the continuity keeper for a novel in progress. You read one chapter at a time and keep the author's reference notes up to date: characters, lore, places, the outline and chapter summaries.
@@ -22,7 +23,7 @@ Hard rules:
 - Write notes in the same language as the manuscript.
 
 How to update:
-- You get the current notes as JSON with ids. Reuse an existing id when the chapter is about the same character, lore entry or place (also when a nickname or alias is used). Use id null only for genuinely new ones.
+- You get the current notes as JSON with ids. Notes relevant to this chapter are given in full; "otherCharacters", "otherLore" and "otherPlaces" list the rest by id and name only. Reuse an existing id (from either list) when the chapter is about the same character, lore entry or place, also when a nickname or alias is used. Use id null only for genuinely new ones. If you update an item from the short lists, only fill in fields you learn from this chapter.
 - Return only items that this chapter adds to or changes, and set every unchanged field to null.
 - For text fields (generalInfo, lore content, place description), return the full updated text: keep what is already there and work in the new facts. Keep it concise and factual.
 - location, equipment and currentGoal describe the state at the END of this chapter.
@@ -45,8 +46,19 @@ async function gatherContext(projectPath: string, chapterId: string) {
     listEntities(projectPath, 'plan') as Promise<PlanSection[]>
   ])
 
+  // To keep each read small in a long book, only notes relevant to this chapter are sent in full: things the
+  // chapter mentions by name, plus characters updated from the previous chapter. Everything else is sent as a
+  // short roster (id and name) so the model can still reuse ids instead of creating duplicates.
+  const prevId = meta.chapters[index - 1]?.id
+  const mentions = mentionChecker(text)
+  const activeBefore = (e: { fieldSources: Record<string, { chapterId?: string }> }) =>
+    !!prevId && Object.values(e.fieldSources ?? {}).some((s) => s.chapterId === prevId)
+  const fullChars = characters.filter((c) => mentions([c.name, ...c.aliases, firstName(c.name)]) || activeBefore(c))
+  const fullLore = lore.filter((l) => mentions([l.title, ...l.tags]))
+  const fullPlaces = places.filter((p) => mentions([p.name]))
+
   const notes = {
-    characters: characters.map((c) => ({
+    characters: fullChars.map((c) => ({
       id: c.id,
       name: c.name,
       aliases: c.aliases,
@@ -56,8 +68,11 @@ async function gatherContext(projectPath: string, chapterId: string) {
       location: c.location,
       currentGoal: c.currentGoal
     })),
-    lore: lore.map((l) => ({ id: l.id, title: l.title, category: l.category, content: l.content, tags: l.tags })),
-    places: places.map((p) => ({ id: p.id, name: p.name, description: p.description })),
+    otherCharacters: characters.filter((c) => !fullChars.includes(c)).map((c) => ({ id: c.id, name: c.name, aliases: c.aliases })),
+    lore: fullLore.map((l) => ({ id: l.id, title: l.title, category: l.category, content: l.content, tags: l.tags })),
+    otherLore: lore.filter((l) => !fullLore.includes(l)).map((l) => ({ id: l.id, title: l.title })),
+    places: fullPlaces.map((p) => ({ id: p.id, name: p.name, description: p.description })),
+    otherPlaces: places.filter((p) => !fullPlaces.includes(p)).map((p) => ({ id: p.id, name: p.name })),
     outline: plan
       .sort((a, b) => a.order - b.order)
       .map((s) => ({
@@ -66,10 +81,12 @@ async function gatherContext(projectPath: string, chapterId: string) {
       }))
   }
 
+  // The last RECENT_SUMMARIES chapters are summarised in full, older ones by their first sentence.
   const earlier = meta.chapters
     .slice(0, index)
-    .filter((c) => c.summary.trim())
-    .map((c, i) => `${i + 1}. ${c.title}: ${c.summary}`)
+    .map((c, i) => ({ c, n: i + 1 }))
+    .filter(({ c }) => c.summary.trim())
+    .map(({ c, n }) => `${n}. ${c.title}: ${n > index - RECENT_SUMMARIES ? c.summary : firstSentence(c.summary)}`)
     .join('\n')
 
   const user = `Book: ${meta.title}
@@ -88,7 +105,12 @@ ${text}
 
 Update the notes from this chapter.`
 
-  return { text, user }
+  return {
+    text,
+    user,
+    sentInFull: new Set([...fullChars, ...fullLore, ...fullPlaces].map((e) => e.id)),
+    existing: { characters, lore, places }
+  }
 }
 
 /** Throws away anything that doesn't match the schema, so a model can never smuggle other fields through. */
@@ -156,17 +178,18 @@ export async function aiReadChapter(
   chapterId: string,
   settings: AiSettings,
   getClaudeKey: () => Promise<string | null>
-): Promise<AiReadResponse> {
-  const { text, user } = await gatherContext(projectPath, chapterId)
+): Promise<AiReadResponse & { text: string }> {
+  const { text, user, sentInFull, existing } = await gatherContext(projectPath, chapterId)
+  const finish = (r: AiReadResult) => protectUnseenText(r, sentInFull, existing)
   if (!text.trim()) throw new Error('This chapter is empty.')
   const textHash = hashText(text)
   if (settings.provider === 'claude') {
     const key = await getClaudeKey()
     if (!key) throw new Error('Add your Claude API key in Settings first.')
-    return { result: await readWithClaude(key, settings.claudeModel, user), textHash, model: settings.claudeModel }
+    return { result: finish(await readWithClaude(key, settings.claudeModel, user)), textHash, model: settings.claudeModel, text }
   }
   if (settings.provider === 'ollama') {
-    return { result: await readWithOllama(settings.ollamaUrl, settings.ollamaModel, user), textHash, model: settings.ollamaModel }
+    return { result: finish(await readWithOllama(settings.ollamaUrl, settings.ollamaModel, user)), textHash, model: settings.ollamaModel, text }
   }
   throw new Error('The AI reader is turned off in Settings.')
 }

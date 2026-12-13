@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, shell } from 'electron'
 import { aiReadChapter } from './ai/reader'
+import { changedWordsSinceRead, rememberReadText } from './ai-cache'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
@@ -191,9 +192,12 @@ function registerIpc() {
 
   ipcMain.handle('ai:has-claude-key', async () => !!(await getClaudeKey()))
   ipcMain.handle('ai:set-claude-key', (_e, key: string | null) => setClaudeKey(key))
-  ipcMain.handle('ai:read-chapter', (_e, p: string, chapterId: string, settings: AiSettings) =>
-    aiReadChapter(p, chapterId, settings, getClaudeKey)
-  )
+  ipcMain.handle('ai:read-chapter', async (_e, p: string, chapterId: string, settings: AiSettings) => {
+    const { text, ...response } = await aiReadChapter(p, chapterId, settings, getClaudeKey)
+    await rememberReadText(p, chapterId, text)
+    return response
+  })
+  ipcMain.handle('ai:changed-words', (_e, p: string, chapterId: string) => changedWordsSinceRead(p, chapterId))
 
   ipcMain.handle('map:choose', async (_e, p: string) => {
     if (process.env.PEN_TEST_MAP_IMAGE) return setMapImage(p, process.env.PEN_TEST_MAP_IMAGE)

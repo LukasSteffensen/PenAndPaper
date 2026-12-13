@@ -20,16 +20,24 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
   either a local server on your PC (private) or the public server. Off by default.
 - **Find and replace** (Ctrl+F / Ctrl+H), **focus mode** (F11), word counts per chapter, book and session,
   a word goal, chapter status (idea/draft/revised/final), synopsis and notes per chapter.
-- **Chapter overview** board with a card per chapter and its summary.
+- **Chapter overview** board with a card per chapter and its summary, search and filters, and cards that
+  load as you scroll so hundreds of chapters stay fast.
 - **Plan:** an outline in parts (acts) and beats, drag beats between parts, link beats to chapters.
 - **Lore:** a wiki of entries by category (place, faction, history, magic, item, creature, culture) with tags.
 - **Map:** load an image of your world, pin places on it (scroll to zoom, drag to pan, drag pins to move).
   Each place lists the characters whose location mentions it.
 - **AI reader:** reads your chapters and fills in characters (info, equipment, location, goal), lore, places,
   plan beats and chapter summaries. Use Claude with your own API key (stored encrypted on your PC), or a
-  local model through [Ollama](https://ollama.com) so nothing leaves your PC. It reads a chapter
-  automatically about 90 seconds after you stop writing, or on demand. Every AI-filled field is tagged
-  "Filled by AI", and each read is listed on the AI reader page where it can be undone.
+  local model through [Ollama](https://ollama.com) so nothing leaves your PC.
+  - **Manual by default:** press **Read with AI** in the editor toolbar, on a chapter in the list, or on its
+    overview card. Each chapter shows whether its AI notes are up to date or the text changed since.
+  - **Optional end-of-session mode** (Settings): after 10 minutes without writing, or the next time you open
+    the book, it reads the chapters you changed by at least N words (default 200). Small edits add up.
+  - **Whole book:** read only changed chapters, or re-read everything, with a request count and cost estimate first.
+  - **Long books:** each read only sends the notes the chapter mentions in full (others by name), and
+    condenses summaries older than 20 chapters, so the cost per read stays roughly flat.
+  - Every AI-filled field is tagged "Filled by AI", and each read is listed on the AI reader page where it
+    can be undone.
 - **Characters:** a sheet per character with aliases, role, general information, what they are currently
   equipped with, location, current goal and notes. Character names are never flagged as misspelled.
 - **Autosave** (and Ctrl+S), atomic file writes, deleted chapters go to `chapters/.trash`.
@@ -69,6 +77,7 @@ My Book/
   places/<id>.json       one file per map place (pin position as 0..1 fractions of the image)
   maps/world.<ext>       the world map image
   ai-history/<id>.json   one file per AI read, with every change it made (for undo)
+  ai-cache/<id>.txt      the chapter text as the AI last read it (to measure how much changed)
 Deleted items go to a .trash folder next to them.
 ```
 

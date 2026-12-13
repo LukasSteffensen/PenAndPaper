@@ -1,7 +1,7 @@
 // The AI reader page: read chapters on demand and review (or undo) everything the AI filled in.
 import { useState } from 'react'
 import type { AiChange, AiRun } from '../../shared/types'
-import { readChapters, useAi } from '../ai/runner'
+import { chaptersNeedingRead, estimateCost, readChapters, useAi } from '../ai/runner'
 import { undoRun } from '../ai/apply'
 import { useEntities } from '../entities'
 import { useApp } from '../store'
@@ -50,6 +50,14 @@ export function AiModule() {
   const active = chapters.find((c) => c.id === activeChapterId)
   const provider = settings.ai.provider
   const busy = status.state === 'reading'
+  const needing = chaptersNeedingRead()
+
+  const confirmRead = (ids: string[], what: string) => {
+    const { requests, usd } = estimateCost(ids)
+    const cost = usd === null ? 'Runs on your PC, no cost.' : `Estimated cost: about $${usd < 1 ? usd.toFixed(2) : usd.toFixed(0)} (rough guess).`
+    if (confirm(`Read ${requests} ${what} chapter${requests === 1 ? '' : 's'} in order?\n\nOne AI request per chapter. ${cost}`))
+      readChapters(ids)
+  }
 
   return (
     <div className="overview">
@@ -74,23 +82,24 @@ export function AiModule() {
         <div className="ai-card">
           <p className="muted">
             Using {provider === 'claude' ? `Claude (${settings.ai.claudeModel})` : `Ollama (${settings.ai.ollamaModel})`}.{' '}
-            {settings.ai.auto
-              ? 'Chapters are read automatically about a minute and a half after you stop writing.'
-              : 'Automatic reading is off; use the buttons below.'}
+            {settings.ai.autoMode === 'session'
+              ? `Chapters you changed by ${settings.ai.minChangedWords}+ words are read at the end of each writing session.`
+              : 'Chapters are only read when you press a "Read with AI" button.'}
             {provider === 'claude' && ' Chapter text is sent to Anthropic when it is read.'}
           </p>
           <div className="row-gap">
             <button className="primary" disabled={busy || !active} onClick={() => active && readChapters([active.id])}>
               Read {active ? `“${active.title}”` : 'current chapter'} now
             </button>
+            <button disabled={busy || needing.length === 0} onClick={() => confirmRead(needing, 'changed or unread')}>
+              Read changed chapters ({needing.length})
+            </button>
             <button
-              disabled={busy}
-              onClick={() =>
-                confirm(`Read all ${chapters.length} chapters in order? This makes one AI request per chapter.`) &&
-                readChapters(chapters.map((c) => c.id))
-              }
+              className="ghost"
+              disabled={busy || chapters.length === 0}
+              onClick={() => confirmRead(chapters.map((c) => c.id), 'all')}
             >
-              Read the whole book
+              Re-read everything
             </button>
           </div>
           <AiStatusLine />

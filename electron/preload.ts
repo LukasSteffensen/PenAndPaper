@@ -26,7 +26,8 @@ const api: PenApi = {
   ai: {
     hasClaudeKey: () => ipcRenderer.invoke('ai:has-claude-key'),
     setClaudeKey: (key) => ipcRenderer.invoke('ai:set-claude-key', key),
-    readChapter: (p, chapterId, settings) => ipcRenderer.invoke('ai:read-chapter', p, chapterId, settings)
+    readChapter: (p, chapterId, settings) => ipcRenderer.invoke('ai:read-chapter', p, chapterId, settings),
+    changedWords: (p, chapterId) => ipcRenderer.invoke('ai:changed-words', p, chapterId)
   },
   map: {
     chooseImage: (p) => ipcRenderer.invoke('map:choose', p),

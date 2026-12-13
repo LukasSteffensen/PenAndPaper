@@ -1,14 +1,48 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AiChapterButton } from './AiChapterButton'
+import { chapterAiState } from '../ai/runner'
 import type { ChapterStatus } from '../../shared/types'
 import { totalWords, useApp } from '../store'
 import { fmt, STATUS_LABEL } from './ChapterList'
 import { Icon } from './Icons'
 
 const STATUSES = Object.keys(STATUS_LABEL) as ChapterStatus[]
+const PAGE = 60
+type Filter = 'all' | ChapterStatus | 'ai-changed'
 
 export function OverviewModule() {
   const { project, selectChapter, updateChapter, addChapter, moveChapter } = useApp()
-  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [dragFrom, setDragFrom] = useState<string | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [query, setQuery] = useState('')
+  const [visible, setVisible] = useState(PAGE)
+  const sentinel = useRef<HTMLDivElement>(null)
+  const chapters = project?.meta.chapters
+  const aiOn = useApp((s) => s.settings.ai.provider !== 'off')
+
+  const shown = useMemo(() => {
+    if (!chapters) return []
+    const q = query.trim().toLowerCase()
+    return chapters
+      .map((c, index) => ({ c, index }))
+      .filter(({ c }) =>
+        filter === 'all' ? true : filter === 'ai-changed' ? chapterAiState(c, true) !== 'current' : c.status === filter
+      )
+      .filter(({ c }) => !q || c.title.toLowerCase().includes(q) || c.summary.toLowerCase().includes(q))
+  }, [chapters, filter, query])
+
+  // Render cards in pages as you scroll, so books with hundreds of chapters stay fast.
+  useEffect(() => setVisible(PAGE), [filter, query])
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el) return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setVisible((v) => v + PAGE)
+    })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [shown.length, visible])
+
   if (!project) return null
   const { meta } = project
   const words = totalWords(meta)
@@ -33,17 +67,35 @@ export function OverviewModule() {
           ))}
         </div>
       </header>
+      <div className="overview-filters">
+        <input placeholder="Search titles and summaries…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+          <option value="all">All chapters</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABEL[s]}
+            </option>
+          ))}
+          {aiOn && <option value="ai-changed">Changed since last AI read</option>}
+        </select>
+        {shown.length !== meta.chapters.length && (
+          <span className="muted">
+            Showing {shown.length} of {meta.chapters.length}
+          </span>
+        )}
+      </div>
       <div className="card-grid">
-        {meta.chapters.map((c, i) => (
+        {shown.slice(0, visible).map(({ c, index: i }) => (
           <article
             key={c.id}
-            className={`chapter-card ${dragFrom === i ? 'dragging' : ''}`}
+            className={`chapter-card ${dragFrom === c.id ? 'dragging' : ''}`}
             draggable
-            onDragStart={() => setDragFrom(i)}
+            onDragStart={() => setDragFrom(c.id)}
             onDragEnd={() => setDragFrom(null)}
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => {
-              if (dragFrom !== null && dragFrom !== i) moveChapter(dragFrom, i)
+              const from = meta.chapters.findIndex((x) => x.id === dragFrom)
+              if (from !== -1 && from !== i) moveChapter(from, i)
               setDragFrom(null)
             }}
           >
@@ -74,16 +126,20 @@ export function OverviewModule() {
                 ))}
               </select>
               <span className="muted">{fmt(c.wordCount)} words</span>
+              <AiChapterButton chapterId={c.id} variant="link" />
               <button className="link" onClick={() => selectChapter(c.id)}>
                 Write →
               </button>
             </footer>
           </article>
         ))}
-        <button className="chapter-card add-card" onClick={() => addChapter()}>
-          <Icon.plus /> Add chapter
-        </button>
+        {visible >= shown.length && filter === 'all' && !query && (
+          <button className="chapter-card add-card" onClick={() => addChapter()}>
+            <Icon.plus /> Add chapter
+          </button>
+        )}
       </div>
+      {visible < shown.length && <div ref={sentinel} className="load-more muted">Loading more chapters…</div>}
     </div>
   )
 }

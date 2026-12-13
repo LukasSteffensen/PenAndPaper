@@ -10,6 +10,7 @@ import { CSS } from '@dnd-kit/utilities'
 import type { ChapterMeta } from '../../shared/types'
 import { totalWords, useApp } from '../store'
 import { Icon } from './Icons'
+import { AiChapterButton } from './AiChapterButton'
 
 export const STATUS_LABEL: Record<ChapterMeta['status'], string> = {
   idea: 'Idea',
@@ -58,6 +59,7 @@ function ChapterRow({ chapter, index }: { chapter: ChapterMeta; index: number })
           {chapter.title}
         </span>
       )}
+      <AiChapterButton chapterId={chapter.id} variant="row" />
       <span className={`status-dot ${chapter.status}`} title={STATUS_LABEL[chapter.status]} />
       <span className="chapter-words">{fmt(chapter.wordCount)}</span>
       <button

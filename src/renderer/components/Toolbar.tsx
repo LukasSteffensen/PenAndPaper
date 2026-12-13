@@ -2,9 +2,11 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { api } from '../api'
 import { useApp } from '../store'
 import { Icon } from './Icons'
+import { AiChapterButton } from './AiChapterButton'
 
 interface Props {
   editor: Editor
+  chapterId: string
   onFind(): void
   notesOpen: boolean
   onToggleNotes(): void
@@ -34,7 +36,7 @@ const Btn = ({
   </button>
 )
 
-export function Toolbar({ editor, onFind, notesOpen, onToggleNotes }: Props) {
+export function Toolbar({ editor, chapterId, onFind, notesOpen, onToggleNotes }: Props) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -117,6 +119,7 @@ export function Toolbar({ editor, onFind, notesOpen, onToggleNotes }: Props) {
         </Btn>
       ))}
       <span className="toolbar-spacer" />
+      <AiChapterButton chapterId={chapterId} variant="tool" />
       <Btn title="Find and replace (Ctrl+F)" onClick={onFind}>
         ⌕
       </Btn>

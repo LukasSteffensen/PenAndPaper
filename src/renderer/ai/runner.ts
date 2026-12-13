@@ -1,19 +1,13 @@
-// Runs the AI reader: on request, for the whole book, or automatically after you pause writing.
+// Runs the AI reader: when you press the button, for the whole book, or (optionally) at the end of a session.
 import { create } from 'zustand'
 import type { AiRun } from '../../shared/types'
-import { hashText } from '../../shared/hash'
 import { api } from '../api'
 import { setOnCloseProject, useApp } from '../store'
 import { applyAiResult, recordRun } from './apply'
 
-/** How long you need to stop typing before a changed chapter is read automatically. */
-export const AUTO_READ_DELAY_MS = 90_000
-/** Chapters shorter than this aren't read automatically. */
-const AUTO_MIN_WORDS = 80
-
 export type AiStatus =
   | { state: 'idle' }
-  | { state: 'reading'; chapterTitle: string; queued: number }
+  | { state: 'reading'; chapterId: string; chapterTitle: string; queued: number }
   | { state: 'done'; run: AiRun }
   | { state: 'error'; message: string; chapterTitle?: string }
 
@@ -34,15 +28,15 @@ const cleanError = (err: unknown) =>
 
 let running = false
 
-/** Queue chapters to be read in order. `force` reads them even if unchanged since the last read. */
-export function readChapters(ids: string[], force = true) {
+/** Queue chapters to be read in order. Stops at the first error. */
+export function readChapters(ids: string[]) {
   const queue = useAi.getState().queue
   const next = [...queue, ...ids.filter((id) => !queue.includes(id))]
   useAi.setState({ queue: next })
-  if (!running) void drain(force)
+  if (!running) void drain()
 }
 
-async function drain(force: boolean) {
+async function drain() {
   running = true
   try {
     while (useAi.getState().queue.length) {
@@ -58,16 +52,18 @@ async function drain(force: boolean) {
         break
       }
       try {
-        useAi.getState().setStatus({ state: 'reading', chapterTitle: chapter.title, queued: rest.length })
+        useAi.getState().setStatus({ state: 'reading', chapterId, chapterTitle: chapter.title, queued: rest.length })
         await app.flushAll() // the reader reads saved files, so save first
         const { result, textHash, model } = await api().ai.readChapter(project.path, chapterId, app.settings.ai)
         const changes = applyAiResult(chapterId, result)
-        useApp.getState().updateChapter(chapterId, { aiReadHash: textHash })
+        useApp.getState().updateChapter(chapterId, { aiReadHash: textHash, textHash })
+        useApp.getState().updateMeta((m) => ({ ...m, aiPending: (m.aiPending ?? []).filter((id) => id !== chapterId) }))
         const run = recordRun(chapterId, model, changes)
         useAi.getState().setStatus({ state: 'done', run })
       } catch (err) {
         useAi.getState().setStatus({ state: 'error', message: cleanError(err), chapterTitle: chapter.title })
-        if (!force) break
+        useAi.setState({ queue: [] })
+        break
       }
     }
   } finally {
@@ -75,30 +71,99 @@ async function drain(force: boolean) {
   }
 }
 
-// ---------- Automatic reading after a pause ----------
+// ---------- End-of-session reading (optional) ----------
+//
+// Every save marks the chapter as "pending" in the book file, so it survives closing the app. When a session
+// ends (you stop writing for SESSION_IDLE_MS), and when you next open the book after closing it, pending
+// chapters that changed by at least `minChangedWords` since their last AI read are read. Chapters with
+// smaller changes stay pending, so edits add up over several sessions.
 
-const autoTimers = new Map<string, ReturnType<typeof setTimeout>>()
+/** How long without saving before the writing session counts as over. */
+export const SESSION_IDLE_MS = 10 * 60_000
+let idleTimer: ReturnType<typeof setTimeout> | undefined
 
-/** Called by the editor after each save. Reads the chapter once you've paused writing for a while. */
-export function noteChapterSaved(chapterId: string, text: string, words: number) {
+/** Called by the editor after each save. */
+export function noteChapterSaved(chapterId: string, textHash: string) {
+  const app = useApp.getState()
+  const chapter = app.project?.meta.chapters.find((c) => c.id === chapterId)
+  if (!chapter) return
+  const pending = app.project!.meta.aiPending ?? []
+  const changed = chapter.aiReadHash !== textHash
+  if (changed && !pending.includes(chapterId)) app.updateMeta((m) => ({ ...m, aiPending: [...(m.aiPending ?? []), chapterId] }))
+  if (!changed && pending.includes(chapterId)) app.updateMeta((m) => ({ ...m, aiPending: (m.aiPending ?? []).filter((id) => id !== chapterId) }))
+  clearTimeout(idleTimer)
+  if (app.settings.ai.provider !== 'off' && app.settings.ai.autoMode === 'session') {
+    idleTimer = setTimeout(() => void endSession(), SESSION_IDLE_MS)
+  }
+}
+
+/** Read the pending chapters that changed enough. Safe to call any time. */
+export async function endSession() {
+  clearTimeout(idleTimer)
+  const app = useApp.getState()
+  const project = app.project
+  if (!project || app.settings.ai.provider === 'off' || app.settings.ai.autoMode !== 'session') return
+  const pending = project.meta.aiPending ?? []
+  if (!pending.length) return
+  await app.flushAll()
+  const min = Math.max(0, app.settings.ai.minChangedWords)
+  const toRead: string[] = []
+  for (const id of pending) {
+    if (!project.meta.chapters.some((c) => c.id === id)) continue
+    try {
+      if ((await api().ai.changedWords(project.path, id)) >= min) toRead.push(id)
+    } catch {
+      // chapter missing or unreadable: skip
+    }
+  }
+  // Keep chapters in book order.
+  const order = new Map(project.meta.chapters.map((c, i) => [c.id, i]))
+  toRead.sort((a, b) => order.get(a)! - order.get(b)!)
+  if (toRead.length) readChapters(toRead)
+}
+
+/** Chapters whose saved text differs from what the AI last read (or that it never read). */
+export function chaptersNeedingRead(): string[] {
+  const meta = useApp.getState().project?.meta
+  if (!meta) return []
+  return meta.chapters
+    .filter((c) => c.wordCount > 0 && (!c.aiReadHash || (c.textHash !== undefined && c.textHash !== c.aiReadHash)))
+    .map((c) => c.id)
+}
+
+export type ChapterAiState = 'off' | 'never' | 'changed' | 'current'
+
+export function chapterAiState(c: { aiReadHash?: string; textHash?: string }, providerOn: boolean): ChapterAiState {
+  if (!providerOn) return 'off'
+  if (!c.aiReadHash) return 'never'
+  return c.textHash !== undefined && c.textHash !== c.aiReadHash ? 'changed' : 'current'
+}
+
+// ---------- Cost estimate ----------
+
+const PRICES: Record<string, [number, number]> = {
+  'claude-opus-5-5': [4, 20],
+  'claude-sonnet-5-5': [2, 10],
+  'claude-haiku-5-5': [0.1, 0.5]
+}
+
+/** Very rough cost estimate in USD for reading the given chapters with Claude. */
+export function estimateCost(chapterIds: string[]): { requests: number; usd: number | null } {
   const { settings, project } = useApp.getState()
-  clearTimeout(autoTimers.get(chapterId))
-  if (settings.ai.provider === 'off' || !settings.ai.auto || words < AUTO_MIN_WORDS) return
-  const hash = hashText(text)
-  const chapter = project?.meta.chapters.find((c) => c.id === chapterId)
-  if (!chapter || chapter.aiReadHash === hash) return
-  autoTimers.set(
-    chapterId,
-    setTimeout(() => {
-      autoTimers.delete(chapterId)
-      readChapters([chapterId], false)
-    }, AUTO_READ_DELAY_MS)
-  )
+  if (settings.ai.provider !== 'claude' || !project) return { requests: chapterIds.length, usd: null }
+  const [inPrice, outPrice] = PRICES[settings.ai.claudeModel] ?? PRICES['claude-opus-5-5']
+  let usd = 0
+  for (const id of chapterIds) {
+    const words = project.meta.chapters.find((c) => c.id === id)?.wordCount ?? 0
+    const input = words * 1.4 + 8000 // chapter + notes, summaries and instructions
+    const output = 4000 // notes and reasoning
+    usd += (input * inPrice + output * outPrice) / 1_000_000
+  }
+  return { requests: chapterIds.length, usd }
 }
 
 export function cancelAutoReads() {
-  for (const t of autoTimers.values()) clearTimeout(t)
-  autoTimers.clear()
+  clearTimeout(idleTimer)
   useAi.setState({ queue: [], status: { state: 'idle' } })
 }
 

@@ -9,6 +9,7 @@ import type { DocJSON, SpellLanguage } from '../../shared/types'
 import { api } from '../api'
 import { useApp } from '../store'
 import { countWords, docToText } from '../lib/text'
+import { hashText } from '../../shared/hash'
 import { noteChapterSaved } from '../ai/runner'
 import { Spellcheck, spellcheckKey, type SpellDecorationSpec } from '../editor/spellcheck'
 import { Grammar, grammarKey, type GrammarDecorationSpec } from '../editor/grammar'
@@ -85,9 +86,11 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
       setSaveState('saving')
       await api().chapter.write(projectPath, { id: chapterId, doc })
       const current = useApp.getState().project?.meta.chapters.find((c) => c.id === chapterId)
-      if (current && current.wordCount !== wordCount) updateChapter(chapterId, { wordCount })
+      const textHash = hashText(docToText(doc))
+      if (current && (current.wordCount !== wordCount || current.textHash !== textHash))
+        updateChapter(chapterId, { wordCount, textHash })
       else setSaveState('saved')
-      noteChapterSaved(chapterId, docToText(doc), wordCount)
+      noteChapterSaved(chapterId, textHash)
     } catch (err) {
       dirty.current = true
       setSaveState('error', (err as Error).message)
@@ -208,6 +211,7 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
       <div className="editor-main">
         <Toolbar
           editor={editor}
+          chapterId={chapterId}
           onFind={() => setFindOpen('find')}
           notesOpen={notesOpen}
           onToggleNotes={() => setNotesOpen((o) => !o)}

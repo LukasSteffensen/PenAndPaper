@@ -303,10 +303,33 @@ function AiSettingsSection() {
         </>
       )}
       {ai.provider !== 'off' && (
-        <label className="check">
-          <input type="checkbox" checked={ai.auto} onChange={(e) => setAi({ auto: e.target.checked })} />
-          Read a chapter automatically after I stop writing for a while
-        </label>
+        <>
+          <label className="field">
+            <span>When to read</span>
+            <select value={ai.autoMode} onChange={(e) => setAi({ autoMode: e.target.value as typeof ai.autoMode })}>
+              <option value="manual">Only when I press "Read with AI"</option>
+              <option value="session">Automatically at the end of a writing session</option>
+            </select>
+          </label>
+          {ai.autoMode === 'session' && (
+            <>
+              <label className="field">
+                <span>Only read chapters with at least this many changed words</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={ai.minChangedWords}
+                  onChange={(e) => setAi({ minChangedWords: Math.max(0, Number(e.target.value) || 0) })}
+                />
+              </label>
+              <p className="hint">
+                A session ends when you stop writing for 10 minutes. If you close the book or the app first, the
+                chapters are read the next time you open the book. Smaller edits add up until they reach the limit.
+              </p>
+            </>
+          )}
+        </>
       )}
     </section>
   )

@@ -148,3 +148,68 @@ describe('the AI never touches the manuscript', () => {
     expect(Object.keys(AiReadSchema.shape).sort()).toEqual(['beatsHappened', 'chapterSummary', 'characters', 'lore', 'places'])
   })
 })
+
+describe('long books', () => {
+  it('measures how much a chapter changed in words', async () => {
+    const { changedWordCount } = await import('../src/shared/diff')
+    expect(changedWordCount('', 'one two three')).toBe(3)
+    expect(changedWordCount('the cat sat on the mat', 'the cat sat on the mat')).toBe(0)
+    expect(changedWordCount('the cat sat on the mat', 'on the mat the cat sat')).toBe(0)
+    expect(changedWordCount('the cat sat', 'the dog sat quietly')).toBe(2)
+  })
+
+  it('sends only notes the chapter mentions, by whole word', async () => {
+    const { mentionChecker, firstSentence } = await import('../electron/ai/context')
+    const has = mentionChecker('Mira drew her sword. "Tobin!" she cried at the Ashen Keep.')
+    expect(has(['Mira Dragn', 'Mira'])).toBe(true)
+    expect(has(['Ashen Keep'])).toBe(true)
+    expect(has(['Tob'])).toBe(false)
+    expect(has(['Ember Order'])).toBe(false)
+    expect(firstSentence('She left. Then more happened.')).toBe('She left.')
+  })
+
+  it('appends to notes the model only saw by name instead of replacing them', async () => {
+    const { protectUnseenText } = await import('../electron/ai/context')
+    const tobin = { ...newCharacter('Tobin'), generalInfo: 'Mira’s younger brother.' }
+    const out = protectUnseenText(
+      { ...empty, characters: [char({ name: 'Tobin', generalInfo: 'Has a scar on his cheek.' })] },
+      new Set(),
+      { characters: [tobin], lore: [], places: [] }
+    )
+    expect(out.characters[0].id).toBe(tobin.id)
+    expect(out.characters[0].generalInfo).toBe('Mira’s younger brother.\n\nHas a scar on his cheek.')
+    const seen = protectUnseenText(
+      { ...empty, characters: [char({ id: tobin.id, name: 'Tobin', generalInfo: 'Rewritten.' })] },
+      new Set([tobin.id]),
+      { characters: [tobin], lore: [], places: [] }
+    )
+    expect(seen.characters[0].generalInfo).toBe('Rewritten.')
+  })
+
+  it('end-of-session mode reads only pending chapters that changed enough, in book order', async () => {
+    const runner = await import('../src/renderer/ai/runner')
+    const changed: Record<string, number> = { c1: 50, c2: 500, c3: 250 }
+    ;(fakeApi as unknown as { ai: object }).ai = {
+      changedWords: vi.fn(async (_p: string, id: string) => changed[id]),
+      readChapter: vi.fn(async () => new Promise(() => {})) // never resolves; we only check the queue
+    }
+    useApp.setState({
+      settings: { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_SETTINGS.ai, provider: 'claude', autoMode: 'session', minChangedWords: 200 } }
+    })
+    useApp.getState().updateMeta((m) => ({ ...m, aiPending: ['c3', 'c1', 'c2'] }))
+    await runner.endSession()
+    await new Promise((r) => setTimeout(r, 0))
+    const s = runner.useAi.getState()
+    expect(s.status).toMatchObject({ state: 'reading', chapterId: 'c2' })
+    expect(s.queue).toEqual(['c3'])
+    runner.cancelAutoReads()
+  })
+
+  it('manual mode never reads on its own', async () => {
+    const runner = await import('../src/renderer/ai/runner')
+    useApp.setState({ settings: { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_SETTINGS.ai, provider: 'claude', autoMode: 'manual' } } })
+    useApp.getState().updateMeta((m) => ({ ...m, aiPending: ['c1'] }))
+    await runner.endSession()
+    expect(runner.useAi.getState().status.state).toBe('idle')
+  })
+})
