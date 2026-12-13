@@ -6,7 +6,7 @@ import type { ChapterFile, EntityKind, OpenedProject, ProjectMeta } from '../src
 
 export const PROJECT_FILE = 'pen-and-paper.json'
 const CHAPTER_DIR = 'chapters'
-const RESERVED_DIRS = ['characters', 'lore', 'maps']
+const RESERVED_DIRS = ['characters', 'plan', 'lore', 'places', 'maps']
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/
 
 /** Write a file atomically: write to a temp file, then rename over the target. */
@@ -56,7 +56,7 @@ export function newProjectMeta(title: string, author: string): ProjectMeta {
       {
         id: randomUUID(),
         title: 'Chapter 1',
-        synopsis: '',
+        summary: '',
         notes: '',
         status: 'draft',
         wordCount: 0,
@@ -99,7 +99,9 @@ export function normalizeMeta(raw: Partial<ProjectMeta>): ProjectMeta {
     chapters: (raw.chapters ?? []).map((c) => ({
       id: c.id,
       title: c.title ?? 'Untitled chapter',
-      synopsis: c.synopsis ?? '',
+      // Older files used `synopsis` for the summary.
+      summary: c.summary ?? (c as { synopsis?: string }).synopsis ?? '',
+      summarySource: c.summarySource,
       notes: c.notes ?? '',
       status: c.status ?? 'draft',
       wordCount: c.wordCount ?? 0,
@@ -151,7 +153,7 @@ export async function removeChapter(projectPath: string, id: string): Promise<vo
 
 // ---------- Entities: one JSON file per item in <project>/<kind>/ ----------
 
-const ENTITY_KINDS: EntityKind[] = ['characters']
+const ENTITY_KINDS: EntityKind[] = ['characters', 'plan', 'lore', 'places']
 
 function entityDir(projectPath: string, kind: EntityKind): string {
   if (!ENTITY_KINDS.includes(kind)) throw new Error(`Unknown entity kind: ${kind}`)
@@ -196,4 +198,43 @@ export async function removeEntity(projectPath: string, kind: EntityKind, id: st
   const trash = path.join(entityDir(projectPath, kind), '.trash')
   await fs.mkdir(trash, { recursive: true })
   await fs.rename(src, path.join(trash, `${id}.${Date.now()}.json`))
+}
+
+// ---------- World map image: <project>/maps/world.<ext> ----------
+
+const MAP_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif'
+}
+export const MAP_EXTENSIONS = Object.keys(MAP_TYPES).map((e) => e.slice(1))
+
+async function findMap(projectPath: string): Promise<string | null> {
+  const dir = path.join(projectPath, 'maps')
+  try {
+    const f = (await fs.readdir(dir)).find((n) => /^world\./.test(n) && MAP_TYPES[path.extname(n).toLowerCase()])
+    return f ? path.join(dir, f) : null
+  } catch {
+    return null
+  }
+}
+
+export async function loadMapImage(projectPath: string): Promise<string | null> {
+  const file = await findMap(projectPath)
+  if (!file) return null
+  const data = await fs.readFile(file)
+  return `data:${MAP_TYPES[path.extname(file).toLowerCase()]};base64,${data.toString('base64')}`
+}
+
+export async function setMapImage(projectPath: string, source: string): Promise<string | null> {
+  const ext = path.extname(source).toLowerCase()
+  if (!MAP_TYPES[ext]) throw new Error('Please choose a PNG, JPG, WebP or GIF image.')
+  const dir = path.join(projectPath, 'maps')
+  await fs.mkdir(dir, { recursive: true })
+  const old = await findMap(projectPath)
+  if (old) await fs.rename(old, path.join(dir, `previous-${Date.now()}${path.extname(old)}`))
+  await fs.copyFile(source, path.join(dir, `world${ext}`))
+  return loadMapImage(projectPath)
 }

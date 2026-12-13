@@ -1,6 +1,6 @@
 // In-memory store for world entities (characters now; lore, plan and places later), saved one file per item.
 import { create } from 'zustand'
-import type { Character, EntityKind, EntityKinds, FieldSource } from '../shared/types'
+import type { Character, EntityKind, EntityKinds, FieldSource, LoreEntry, Place, PlanSection } from '../shared/types'
 import { api } from './api'
 import { newId, useApp } from './store'
 
@@ -22,7 +22,7 @@ interface EntityState extends Lists {
   flush(): Promise<void>
 }
 
-const KINDS: EntityKind[] = ['characters']
+const KINDS: EntityKind[] = ['characters', 'plan', 'lore', 'places']
 const SAVE_DELAY = 600
 const pending = new Map<string, { kind: EntityKind; id: string }>()
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -47,9 +47,38 @@ export function newCharacter(name = 'New character'): Character {
   }
 }
 
+const base = () => {
+  const t = now()
+  return { id: newId(), createdAt: t, updatedAt: t, fieldSources: {} }
+}
+
+export const newPlanSection = (title: string, order: number): PlanSection => ({
+  ...base(),
+  title,
+  description: '',
+  order,
+  beats: []
+})
+
+export const newLoreEntry = (category: LoreEntry['category'] = 'Other'): LoreEntry => ({
+  ...base(),
+  title: 'New entry',
+  category,
+  content: '',
+  tags: []
+})
+
+export const newPlace = (name = 'New place', x: number | null = null, y: number | null = null): Place => ({
+  ...base(),
+  name,
+  description: '',
+  x,
+  y
+})
+
 /** Fill in fields missing from older or hand-edited files. */
-function normalizeCharacter(raw: Partial<Character>): Character {
-  return { ...newCharacter(), ...raw, id: raw.id ?? newId(), fieldSources: raw.fieldSources ?? {} } as Character
+function normalize<T extends { id?: string; fieldSources?: Record<string, FieldSource> }>(fresh: T, raw: Partial<T>): T {
+  return { ...fresh, ...raw, id: raw.id ?? fresh.id, fieldSources: raw.fieldSources ?? {} }
 }
 
 export const useEntities = create<EntityState>((set, get) => {
@@ -81,18 +110,24 @@ export const useEntities = create<EntityState>((set, get) => {
 
   return {
     characters: [],
+    plan: [],
+    lore: [],
+    places: [],
     loadedFor: null,
 
     async load(projectPath) {
       const lists: Partial<Lists> = {}
       for (const kind of KINDS) lists[kind] = (await api().entities.list(projectPath, kind)) as never
-      lists.characters = (lists.characters ?? []).map(normalizeCharacter).sort((a, b) => a.name.localeCompare(b.name))
+      lists.characters = (lists.characters ?? []).map((c) => normalize(newCharacter(), c)).sort((a, b) => a.name.localeCompare(b.name))
+      lists.plan = (lists.plan ?? []).map((p) => normalize(newPlanSection('', 0), p)).sort((a, b) => a.order - b.order)
+      lists.lore = (lists.lore ?? []).map((l) => normalize(newLoreEntry(), l))
+      lists.places = (lists.places ?? []).map((p) => normalize(newPlace(), p))
       set({ ...(lists as Lists), loadedFor: projectPath })
     },
 
     clear() {
       pending.clear()
-      set({ characters: [], loadedFor: null })
+      set({ characters: [], plan: [], lore: [], places: [], loadedFor: null })
     },
 
     add(kind, entity) {

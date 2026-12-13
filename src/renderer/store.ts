@@ -149,7 +149,7 @@ export const useApp = create<AppState>((set, get) => {
         const chapter: ChapterMeta = {
           id,
           title: `Chapter ${m.chapters.length + 1}`,
-          synopsis: '',
+          summary: '',
           notes: '',
           status: 'draft',
           wordCount: 0,

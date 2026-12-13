@@ -23,6 +23,10 @@ const api: PenApi = {
     write: (p, kind, entity) => ipcRenderer.invoke('entities:write', p, kind, entity),
     remove: (p, kind, id) => ipcRenderer.invoke('entities:remove', p, kind, id)
   },
+  map: {
+    chooseImage: (p) => ipcRenderer.invoke('map:choose', p),
+    loadImage: (p) => ipcRenderer.invoke('map:load', p)
+  },
   dictionary: {
     load: (lang) => ipcRenderer.invoke('dictionary:load', lang)
   },

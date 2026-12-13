@@ -14,7 +14,9 @@ export type ChapterStatus = 'idea' | 'draft' | 'revised' | 'final'
 export interface ChapterMeta {
   id: string
   title: string
-  synopsis: string
+  /** What happens in the chapter. Can be written by you or filled in by the AI reader. */
+  summary: string
+  summarySource?: FieldSource
   notes: string
   status: ChapterStatus
   wordCount: number
@@ -30,8 +32,8 @@ export type SpellLanguage = 'en-US' | 'en-GB' | 'de-DE' | 'da-DK'
  * Folder layout:
  *   pen-and-paper.json   this file
  *   chapters/<id>.json   chapter content (TipTap JSON)
- *   characters/<id>.json  one file per character
- *   lore/, maps/   reserved for upcoming modules
+ *   characters/, plan/, lore/, places/   one JSON file per item
+ *   maps/world.<ext>   the world map image
  */
 export interface ProjectMeta {
   formatVersion: 1
@@ -134,9 +136,49 @@ export interface Character extends EntityBase {
   notes: string
 }
 
+export type BeatStatus = 'planned' | 'written' | 'cut'
+
+export interface PlanBeat {
+  id: string
+  title: string
+  description: string
+  status: BeatStatus
+  /** Chapters where this beat happens (or should happen). */
+  chapterIds: string[]
+}
+
+/** A part of the outline, e.g. an act. Holds an ordered list of beats. */
+export interface PlanSection extends EntityBase {
+  title: string
+  description: string
+  order: number
+  beats: PlanBeat[]
+}
+
+export const LORE_CATEGORIES = ['Place', 'Faction', 'History', 'Magic', 'Item', 'Creature', 'Culture', 'Other'] as const
+export type LoreCategory = (typeof LORE_CATEGORIES)[number]
+
+export interface LoreEntry extends EntityBase {
+  title: string
+  category: LoreCategory
+  content: string
+  tags: string[]
+}
+
+/** A place on the world map. x and y are 0..1 fractions of the map image, or null if not pinned yet. */
+export interface Place extends EntityBase {
+  name: string
+  description: string
+  x: number | null
+  y: number | null
+}
+
 /** Entity kinds, each stored as one JSON file per item in a folder of the same name. */
 export interface EntityKinds {
   characters: Character
+  plan: PlanSection
+  lore: LoreEntry
+  places: Place
 }
 export type EntityKind = keyof EntityKinds
 
@@ -162,6 +204,11 @@ export interface PenApi {
     list<K extends EntityKind>(projectPath: string, kind: K): Promise<EntityKinds[K][]>
     write<K extends EntityKind>(projectPath: string, kind: K, entity: EntityKinds[K]): Promise<void>
     remove(projectPath: string, kind: EntityKind, id: string): Promise<void>
+  }
+  map: {
+    /** Lets the user pick an image, copies it into the book's maps/ folder and returns it as a data URL. */
+    chooseImage(projectPath: string): Promise<string | null>
+    loadImage(projectPath: string): Promise<string | null>
   }
   dictionary: {
     load(lang: SpellLanguage): Promise<{ aff: string; dic: string }>

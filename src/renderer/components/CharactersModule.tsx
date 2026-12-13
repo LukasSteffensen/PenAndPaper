@@ -84,7 +84,7 @@ const initials = (name: string) =>
     .map((p) => p[0]!.toUpperCase())
     .join('') || '?'
 
-function SourceTag({ source }: { source?: FieldSource }) {
+export function SourceTag({ source }: { source?: FieldSource }) {
   const chapters = useApp((s) => s.project?.meta.chapters ?? [])
   if (!source || source.by !== 'ai') return null // only AI-filled fields are tagged
   const chapter = source.chapterId ? chapters.find((c) => c.id === source.chapterId) : undefined
@@ -99,6 +99,7 @@ function SourceTag({ source }: { source?: FieldSource }) {
 
 function CharacterSheet({ character: c, onDeleted }: { character: Character; onDeleted(): void }) {
   const { update, remove } = useEntities.getState()
+  const places = useEntities((s) => s.places)
   const set = (patch: Partial<Character>) => update('characters', c.id, patch)
   const [newItem, setNewItem] = useState('')
   const [newAlias, setNewAlias] = useState('')
@@ -108,7 +109,12 @@ function CharacterSheet({ character: c, onDeleted }: { character: Character; onD
       <span className="field-head">
         {label} <SourceTag source={c.fieldSources[key]} />
       </span>
-      <input value={c[key]} placeholder={placeholder} onChange={(e) => set({ [key]: e.target.value })} />
+      <input
+        value={c[key]}
+        placeholder={placeholder}
+        list={key === 'location' ? 'place-names' : undefined}
+        onChange={(e) => set({ [key]: e.target.value })}
+      />
     </label>
   )
 
@@ -181,12 +187,17 @@ function CharacterSheet({ character: c, onDeleted }: { character: Character; onD
         {field('location', 'Location', 'Where are they now?')}
         {field('currentGoal', 'Current goal', 'What do they want right now?')}
         {area('notes', 'Notes', 'Anything else…', 4)}
+        <datalist id="place-names">
+          {places.map((p) => (
+            <option key={p.id} value={p.name} />
+          ))}
+        </datalist>
       </div>
     </div>
   )
 }
 
-function ChipList(props: {
+export function ChipList(props: {
   items: string[]
   onRemove(i: number): void
   value: string

@@ -4,10 +4,12 @@ import type { FC } from 'react'
 import { Icon } from '../components/Icons'
 import { ManuscriptModule } from '../components/ManuscriptModule'
 import { OverviewModule } from '../components/OverviewModule'
-import { ComingSoon } from '../components/ComingSoon'
 import { CharactersModule } from '../components/CharactersModule'
+import { PlanningModule } from '../components/PlanningModule'
+import { LoreModule } from '../components/LoreModule'
+import { MapModule } from '../components/MapModule'
 
-export type ModuleId = 'manuscript' | 'overview' | 'characters' | 'storyline' | 'map' | 'lore'
+export type ModuleId = 'manuscript' | 'overview' | 'characters' | 'plan' | 'map' | 'lore'
 
 export interface AppModule {
   id: ModuleId
@@ -17,31 +19,11 @@ export interface AppModule {
   comingSoon?: boolean
 }
 
-const soon = (title: string, text: string): FC => () => <ComingSoon title={title} text={text} />
-
 export const MODULES: AppModule[] = [
   { id: 'manuscript', label: 'Manuscript', icon: Icon.manuscript, component: ManuscriptModule },
   { id: 'overview', label: 'Chapter overview', icon: Icon.overview, component: OverviewModule },
   { id: 'characters', label: 'Characters', icon: Icon.characters, component: CharactersModule },
-  {
-    id: 'storyline',
-    label: 'Storyline',
-    icon: Icon.storyline,
-    comingSoon: true,
-    component: soon('Storyline', 'A timeline of plot threads and events across your chapters is coming in a later version.')
-  },
-  {
-    id: 'map',
-    label: 'Map',
-    icon: Icon.map,
-    comingSoon: true,
-    component: soon('Map', 'Maps of your world with pinned places are coming in a later version.')
-  },
-  {
-    id: 'lore',
-    label: 'Lore',
-    icon: Icon.lore,
-    comingSoon: true,
-    component: soon('Lore', 'A wiki for places, factions, history and magic systems is coming in a later version.')
-  }
+  { id: 'plan', label: 'Plan', icon: Icon.storyline, component: PlanningModule },
+  { id: 'map', label: 'Map', icon: Icon.map, component: MapModule },
+  { id: 'lore', label: 'Lore', icon: Icon.lore, component: LoreModule }
 ]

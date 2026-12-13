@@ -11,7 +11,12 @@ const app = await electron.launch({
   // APP_EXEC lets the test run against a packaged build instead of the source folder.
   ...(process.env.APP_EXEC ? { executablePath: process.env.APP_EXEC } : {}),
   args: [...(process.env.APP_EXEC ? [] : ['.']), '--no-sandbox', ...(process.env.CI_HEADLESS ? ['--disable-gpu', '--use-gl=swiftshader'] : [])],
-  env: { ...process.env, PEN_USER_DATA: path.join(work, 'userdata'), PEN_TEST_CREATE_DIR: work }
+  env: {
+    ...process.env,
+    PEN_USER_DATA: path.join(work, 'userdata'),
+    PEN_TEST_CREATE_DIR: work,
+    PEN_TEST_MAP_IMAGE: path.resolve('build/icon.png')
+  }
 })
 const assert = (cond, msg) => {
   if (!cond) throw new Error('Assertion failed: ' + msg)
@@ -86,11 +91,11 @@ try {
   // Overview.
   await win.getByTitle('Chapter overview').click()
   assert((await win.locator('.chapter-card:not(.add-card)').count()) === 2, 'overview shows chapter cards')
-  await win.locator('.card-synopsis').first().fill('Our hero meets a dragon.')
+  await win.locator('.card-summary').first().fill('Our hero meets a dragon.')
   if (shots) await win.screenshot({ path: `${shots}/4-overview.png` })
   await win.waitForTimeout(1000)
   const meta2 = JSON.parse(readFileSync(path.join(bookDir, 'pen-and-paper.json'), 'utf8'))
-  assert(meta2.chapters[0].synopsis === 'Our hero meets a dragon.', 'synopsis saved')
+  assert(meta2.chapters[0].summary === 'Our hero meets a dragon.', 'summary saved')
   assert(meta2.chapters[1].wordCount === 5, `second chapter word count (${meta2.chapters[1].wordCount})`)
   assert(readdirSync(path.join(bookDir, 'chapters')).filter((f) => f.endsWith('.json')).length === 2, 'two chapter files')
 
@@ -115,6 +120,44 @@ try {
   await win.waitForTimeout(800)
   const bad3 = await win.locator('.spell-error').allTextContents()
   assert(!bad3.includes('dragn'.replace('d', 'D')) && !bad3.includes('Dragn'), `character names not flagged: ${bad3.join(', ')}`)
+
+  // Plan.
+  await win.getByTitle('Plan', { exact: true }).click()
+  await win.getByRole('button', { name: 'Start with three acts' }).click()
+  assert((await win.locator('.plan-column').count()) === 3, 'three acts created')
+  await win.locator('.plan-column').first().getByRole('button', { name: 'Add beat' }).click()
+  await win.getByPlaceholder('Beat title').fill('Mira finds the map')
+  await win.locator('.link-chapter').first().selectOption({ label: 'Chapter 1' })
+  if (shots) await win.screenshot({ path: `${shots}/7-plan.png` })
+
+  // Lore.
+  await win.getByTitle('Lore', { exact: true }).click()
+  await win.getByRole('button', { name: 'Add your first entry' }).click()
+  await win.getByPlaceholder('Title', { exact: true }).fill('The Ashen Keep')
+  await win.locator('.sheet-head select').selectOption('Place')
+  await win.getByPlaceholder('Everything worth knowing…').fill('A ruined fortress on the northern cliffs.')
+  if (shots) await win.screenshot({ path: `${shots}/8-lore.png` })
+
+  // Map.
+  await win.getByTitle('Map', { exact: true }).click()
+  await win.getByRole('button', { name: 'Choose map image…' }).first().click()
+  await win.locator('.map-canvas img').waitFor()
+  await win.getByRole('button', { name: 'Add place', exact: true }).click()
+  const vp = await win.locator('.map-viewport').boundingBox()
+  await win.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 2)
+  await win.locator('.place-details .sheet-title').fill('The Ashen Keep')
+  await win.waitForTimeout(300)
+  assert((await win.locator('.place-details .chip').allTextContents()).includes('Mira Dragn'), 'map shows characters at a place')
+  if (shots) await win.screenshot({ path: `${shots}/9-map.png` })
+  await win.waitForTimeout(1200)
+  for (const kind of ['plan', 'lore', 'places']) {
+    const n = readdirSync(path.join(bookDir, kind)).filter((f) => f.endsWith('.json')).length
+    assert(n > 0, `${kind} saved to disk (${n} files)`)
+  }
+  const placeFile = readdirSync(path.join(bookDir, 'places')).find((f) => f.endsWith('.json'))
+  const place = JSON.parse(readFileSync(path.join(bookDir, 'places', placeFile), 'utf8'))
+  assert(place.x > 0.3 && place.x < 0.7 && place.y > 0.3 && place.y < 0.7, `pin position saved (${place.x.toFixed(2)}, ${place.y.toFixed(2)})`)
+  assert(readdirSync(path.join(bookDir, 'maps')).some((f) => f.startsWith('world.')), 'map image copied into the book')
 
   // Settings + dark theme.
   await win.getByTitle('Settings').click()

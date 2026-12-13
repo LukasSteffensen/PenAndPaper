@@ -9,6 +9,9 @@ import {
   listEntities,
   writeEntity,
   removeEntity,
+  loadMapImage,
+  setMapImage,
+  MAP_EXTENSIONS,
   saveMeta,
   writeChapter,
   writeFileAtomic,
@@ -156,6 +159,18 @@ function registerIpc() {
   ipcMain.handle('entities:list', (_e, p: string, kind: EntityKind) => listEntities(p, kind))
   ipcMain.handle('entities:write', (_e, p: string, kind: EntityKind, entity: { id: string }) => writeEntity(p, kind, entity))
   ipcMain.handle('entities:remove', (_e, p: string, kind: EntityKind, id: string) => removeEntity(p, kind, id))
+
+  ipcMain.handle('map:choose', async (_e, p: string) => {
+    if (process.env.PEN_TEST_MAP_IMAGE) return setMapImage(p, process.env.PEN_TEST_MAP_IMAGE)
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Choose a world map image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: MAP_EXTENSIONS }]
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    return setMapImage(p, res.filePaths[0])
+  })
+  ipcMain.handle('map:load', (_e, p: string) => loadMapImage(p))
 
   ipcMain.handle('dictionary:load', async (_e, lang: SpellLanguage) => {
     const dir = dictionaryDir(lang)

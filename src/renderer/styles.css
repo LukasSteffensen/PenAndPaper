@@ -765,7 +765,7 @@ code {
   padding: 2px 0;
   min-width: 0;
 }
-.card-synopsis {
+.card-summary {
   flex: 1;
   resize: none;
   border: none;
@@ -1032,4 +1032,254 @@ code {
   flex: 1;
   min-width: 180px;
   padding: 3px 4px;
+}
+
+.group-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  padding: 10px 10px 2px;
+}
+.lore-content {
+  font-family: Georgia, serif;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.row-gap {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.overview-head button,
+.map-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Planning ---------- */
+.planning {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 28px 0;
+  min-width: 0;
+}
+.plan-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  max-width: 420px;
+  text-align: center;
+}
+.plan-columns {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 24px;
+  align-items: flex-start;
+}
+.plan-column {
+  width: 320px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 100%;
+  overflow-y: auto;
+}
+.plan-column > header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.plan-title {
+  flex: 1;
+  font-weight: 600;
+  font-size: 15px;
+  border: none;
+  background: transparent;
+  min-width: 0;
+}
+.plan-desc {
+  resize: none;
+  font-size: 12.5px;
+  background: transparent;
+}
+.beats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 20px;
+}
+.beat {
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-left: 3px solid #f0ad4e;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.beat.written {
+  border-left-color: #4caf50;
+}
+.beat.cut {
+  border-left-color: #9e9e9e;
+  opacity: 0.6;
+}
+.beat.dragging {
+  opacity: 0.4;
+}
+.beat .grip {
+  opacity: 1;
+}
+.beat-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.beat-title {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-weight: 600;
+  padding: 2px;
+  min-width: 0;
+}
+.beat-status,
+.link-chapter {
+  font-size: 11.5px;
+  padding: 1px 4px;
+}
+.beat textarea {
+  resize: vertical;
+  font-size: 13px;
+  border: none;
+  background: transparent;
+  padding: 2px;
+}
+.beat-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.chip-link {
+  padding: 0;
+  font-size: 12px;
+}
+.add-beat {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Map ---------- */
+.map-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.map-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.map-error {
+  padding: 0 12px;
+}
+.map-viewport {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  background: var(--bg);
+  outline: none;
+  touch-action: none;
+}
+.map-viewport:active {
+  cursor: grabbing;
+}
+.map-viewport.placing {
+  cursor: crosshair;
+}
+.map-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.map-canvas img {
+  display: block;
+  max-width: none;
+  user-select: none;
+  box-shadow: var(--shadow);
+}
+.pin {
+  position: absolute;
+  border: none;
+  background: transparent;
+  padding: 0;
+  transform-origin: 50% 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+}
+.pin svg path {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.pin svg circle {
+  fill: #fff;
+}
+.pin.selected svg path {
+  fill: var(--danger);
+}
+.pin-label {
+  position: absolute;
+  top: 100%;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.85);
+  color: #222;
+  padding: 0 5px;
+  border-radius: 4px;
+  margin-top: 2px;
+}
+.sidebar.right {
+  border-right: none;
+  border-left: 1px solid var(--border);
+  width: 300px;
+}
+.place-details {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+}
+.place-details .sheet-title {
+  font-size: 21px;
 }

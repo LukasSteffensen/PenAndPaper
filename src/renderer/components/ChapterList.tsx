@@ -54,7 +54,7 @@ function ChapterRow({ chapter, index }: { chapter: ChapterMeta; index: number })
           }}
         />
       ) : (
-        <span className="chapter-title" title="Double-click to rename">
+        <span className="chapter-title" title={chapter.summary || 'Double-click to rename'}>
           {chapter.title}
         </span>
       )}
