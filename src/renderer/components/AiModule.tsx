@@ -1,7 +1,8 @@
 // The AI reader page: read chapters on demand and review (or undo) everything the AI filled in.
 import { useState } from 'react'
 import type { AiChange, AiRun } from '../../shared/types'
-import { chaptersNeedingRead, estimateCost, readChapters, useAi } from '../ai/runner'
+import { chaptersNeedingRead, estimateCost, estimateLabel, readChapters, useAi } from '../ai/runner'
+import { formatUsd } from '../../shared/pricing'
 import { undoRun } from '../ai/apply'
 import { useEntities } from '../entities'
 import { useApp } from '../store'
@@ -12,6 +13,7 @@ const FIELD_LABEL: Record<string, string> = {
   equipment: 'Currently equipped with',
   location: 'Location',
   currentGoal: 'Current goal',
+  goalProgress: 'Goal progress',
   aliases: 'Also known as',
   role: 'Role',
   content: 'Description',
@@ -53,8 +55,9 @@ export function AiModule() {
   const needing = chaptersNeedingRead()
 
   const confirmRead = (ids: string[], what: string) => {
-    const { requests, usd } = estimateCost(ids)
-    const cost = usd === null ? 'Runs on your PC, no cost.' : `Estimated cost: about $${usd < 1 ? usd.toFixed(2) : usd.toFixed(0)} (rough guess).`
+    const { requests } = estimateCost(ids)
+    const label = estimateLabel(ids)
+    const cost = label === null ? 'Runs on your PC, no cost.' : `Estimated cost: ${label} (rough guess).`
     if (confirm(`Read ${requests} ${what} chapter${requests === 1 ? '' : 's'} in order?\n\nOne AI request per chapter. ${cost}`))
       readChapters(ids)
   }
@@ -102,11 +105,15 @@ export function AiModule() {
               Re-read everything
             </button>
           </div>
+          <CostEstimates activeId={active?.id} needing={needing} all={chapters.map((c) => c.id)} />
           <AiStatusLine />
         </div>
       )}
 
       <h2 className="section-title">History</h2>
+      {runs.some((r) => r.costUsd !== undefined) && (
+        <p className="muted">Total cost of the reads below: {formatUsd(runs.reduce((n, r) => n + (r.costUsd ?? 0), 0))}.</p>
+      )}
       {runs.length === 0 ? (
         <p className="muted">Nothing yet. Each time the AI reads a chapter, its updates show up here and can be undone.</p>
       ) : (
@@ -117,6 +124,23 @@ export function AiModule() {
         </div>
       )}
     </div>
+  )
+}
+
+function CostEstimates({ activeId, needing, all }: { activeId?: string; needing: string[]; all: string[] }) {
+  const sessionCost = useAi((s) => s.sessionCostUsd)
+  const provider = useApp((s) => s.settings.ai.provider)
+  if (provider !== 'claude') return <p className="hint">Runs on your PC with Ollama, so reading costs nothing.</p>
+  const parts = [
+    activeId && `this chapter ${estimateLabel([activeId])}`,
+    needing.length > 0 && `changed chapters ${estimateLabel(needing)}`,
+    all.length > 0 && `everything ${estimateLabel(all)}`
+  ].filter(Boolean)
+  return (
+    <p className="hint cost-estimates">
+      {parts.length > 0 && <>Estimated cost (rough guess): {parts.join(' · ')}.</>}
+      {sessionCost > 0 && <> Spent since opening the app: {formatUsd(sessionCost)}.</>}
+    </p>
   )
 }
 
@@ -139,6 +163,7 @@ export function AiStatusLine() {
   return (
     <p className="ai-status">
       Read “{status.run.chapterTitle}”: {status.run.changes.length ? `${status.run.changes.length} updates` : 'nothing new'}.
+      {status.run.costUsd !== undefined && ` Cost: ${formatUsd(status.run.costUsd)}.`}
     </p>
   )
 }
@@ -155,6 +180,7 @@ function RunCard({ run }: { run: AiRun }) {
           <span className="muted">
             {' '}
             · {when} · {run.changes.length} {run.changes.length === 1 ? 'update' : 'updates'}
+            {run.costUsd !== undefined ? ` · ${formatUsd(run.costUsd)}` : ''}
             {run.undone ? ' · undone' : ''}
           </span>
         </button>

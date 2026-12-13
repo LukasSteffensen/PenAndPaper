@@ -23,12 +23,15 @@ interface AppState {
   sessionStartWords: number
   focusMode: boolean
   settingsOpen: boolean
+  /** Character to show when the Characters page opens. */
+  focusCharacterId: string | null
 
   init(): Promise<void>
   updateSettings(patch: Partial<AppSettings>): void
   openProject(p: OpenedProject): void
   closeProject(): Promise<void>
   setModule(m: ModuleId): void
+  openCharacter(id: string): void
   setFocusMode(on: boolean): void
   setSettingsOpen(open: boolean): void
   updateMeta(fn: (m: ProjectMeta) => ProjectMeta): void
@@ -87,6 +90,7 @@ export const useApp = create<AppState>((set, get) => {
     sessionStartWords: 0,
     focusMode: false,
     settingsOpen: false,
+    focusCharacterId: null,
 
     async init() {
       const settings = await api().settings.get()
@@ -122,6 +126,7 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     setModule: (module) => set({ module }),
+    openCharacter: (id) => set({ module: 'characters', focusCharacterId: id }),
     setFocusMode: (focusMode) => set({ focusMode }),
     setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
 

@@ -3,6 +3,7 @@ import { grammarClient, type GrammarStatus } from '../editor/grammar'
 import { spellClient } from '../editor/spell-client'
 import { useApp } from '../store'
 import { useAi } from '../ai/runner'
+import { formatUsd } from '../../shared/pricing'
 import { fmt } from './ChapterList'
 import { LANGUAGES } from './SettingsDialog'
 
@@ -61,7 +62,7 @@ export function StatusBar({
             : ai.state === 'error'
               ? 'AI reader: problem'
               : ai.state === 'done'
-                ? `AI: ${ai.run.changes.length} updates`
+                ? `AI: ${ai.run.changes.length} updates${ai.run.costUsd !== undefined ? ` · ${formatUsd(ai.run.costUsd)}` : ''}`
                 : 'AI reader on'}
         </button>
       )}

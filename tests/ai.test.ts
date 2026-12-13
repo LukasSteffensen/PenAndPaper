@@ -63,6 +63,7 @@ const char = (over: Partial<AiReadResult['characters'][number]>) => ({
   equipment: null,
   location: null,
   currentGoal: null,
+  goalProgress: null,
   ...over
 })
 
@@ -189,9 +190,10 @@ describe('long books', () => {
   it('end-of-session mode reads only pending chapters that changed enough, in book order', async () => {
     const runner = await import('../src/renderer/ai/runner')
     const changed: Record<string, number> = { c1: 50, c2: 500, c3: 250 }
+    let stop: (err: Error) => void = () => {}
     ;(fakeApi as unknown as { ai: object }).ai = {
       changedWords: vi.fn(async (_p: string, id: string) => changed[id]),
-      readChapter: vi.fn(async () => new Promise(() => {})) // never resolves; we only check the queue
+      readChapter: vi.fn(() => new Promise((_res, rej) => (stop = rej))) // held open; we only check the queue
     }
     useApp.setState({
       settings: { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_SETTINGS.ai, provider: 'claude', autoMode: 'session', minChangedWords: 200 } }
@@ -203,6 +205,9 @@ describe('long books', () => {
     expect(s.status).toMatchObject({ state: 'reading', chapterId: 'c2' })
     expect(s.queue).toEqual(['c3'])
     runner.cancelAutoReads()
+    stop(new Error('stopped'))
+    await new Promise((r) => setTimeout(r, 0))
+    runner.useAi.setState({ status: { state: 'idle' } })
   })
 
   it('manual mode never reads on its own', async () => {
@@ -211,5 +216,45 @@ describe('long books', () => {
     useApp.getState().updateMeta((m) => ({ ...m, aiPending: ['c1'] }))
     await runner.endSession()
     expect(runner.useAi.getState().status.state).toBe('idle')
+  })
+})
+
+describe('characters and cost', () => {
+  it('counts how often a character is named, without double counting full and first names', async () => {
+    const { countMentions } = await import('../src/shared/mentions')
+    const text = 'Mira Vale ran. Mira stopped. "The Ember" waved at Miranda.'
+    expect(countMentions(text, ['Mira Vale', 'Mira'])).toBe(2)
+    expect(countMentions(text, ['the ember'])).toBe(1)
+    expect(countMentions(text, ['Tobin'])).toBe(0)
+  })
+
+  it('fills goal progress, and a read of an earlier chapter does not overwrite a later one', () => {
+    applyAiResult('c3', { ...empty, characters: [char({ goalProgress: 'Found the map.' })] })
+    applyAiResult('c1', { ...empty, characters: [char({ goalProgress: 'Set out.' })] })
+    expect(useEntities.getState().characters[0].goalProgress).toBe('Found the map.')
+  })
+
+  it('works out what a read cost from the reported tokens', async () => {
+    const { usageCost, formatUsd } = await import('../src/shared/pricing')
+    const usd = usageCost('claude-opus-5-5', { inputTokens: 1_000_000, outputTokens: 100_000, cacheWriteTokens: 0, cacheReadTokens: 0 })
+    expect(usd).toBeCloseTo(6)
+    expect(formatUsd(0.031)).toBe('$0.03')
+    expect(formatUsd(0.004)).toBe('under $0.01')
+  })
+
+  it('records the cost of each read and adds it to the session total', async () => {
+    const runner = await import('../src/renderer/ai/runner')
+    runner.useAi.setState({ sessionCostUsd: 0, status: { state: 'idle' } })
+    ;(fakeApi as unknown as { ai: object }).ai = {
+      readChapter: vi.fn(async () => ({ result: empty, textHash: 'h', model: 'claude-opus-5-5', costUsd: 0.03 }))
+    }
+    ;(fakeApi as unknown as { chapter: object }).chapter = { ...fakeApi.chapter }
+    useApp.setState({ flushAll: async () => {} } as never)
+    runner.readChapters(['c1'])
+    await vi.waitFor(() => expect(runner.useAi.getState().status.state).toBe('done'))
+    const status = runner.useAi.getState().status as { run: { costUsd?: number } }
+    expect(status.run.costUsd).toBe(0.03)
+    expect(runner.useAi.getState().sessionCostUsd).toBeCloseTo(0.03)
+    expect(runner.estimateLabel(['c1'])).toMatch(/\$|under/)
   })
 })

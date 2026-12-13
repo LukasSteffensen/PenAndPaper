@@ -8,28 +8,7 @@ export const firstSentence = (s: string) => {
   return (m ? m[0] : s).trim().slice(0, 200)
 }
 
-export const firstName = (name: string) => {
-  const first = name.trim().split(/\s+/)[0] ?? ''
-  return first.length >= 3 ? first : ''
-}
-
-/** Returns a function that tells whether any of the given names appears in the text as a whole word. */
-export function mentionChecker(text: string) {
-  const lower = text.toLowerCase()
-  return (names: string[]) =>
-    names.some((n) => {
-      const needle = n.trim().toLowerCase()
-      if (needle.length < 2) return false
-      let i = lower.indexOf(needle)
-      while (i !== -1) {
-        const before = lower[i - 1]
-        const after = lower[i + needle.length]
-        if ((!before || !/[\p{L}\p{N}]/u.test(before)) && (!after || !/[\p{L}\p{N}]/u.test(after))) return true
-        i = lower.indexOf(needle, i + 1)
-      }
-      return false
-    })
-}
+export { firstName, mentionChecker } from '../../src/shared/mentions'
 
 const norm = (s: string) => s.trim().toLowerCase()
 const appendText = (old: string, add: string) => {
@@ -54,7 +33,12 @@ export function protectUnseenText(
         (c) => c.id === u.id || [c.name, ...c.aliases].some((n) => norm(n) === norm(u.name))
       )
       if (!e || sentInFull.has(e.id)) return u
-      return { ...u, id: e.id, generalInfo: u.generalInfo ? appendText(e.generalInfo, u.generalInfo) : null }
+      return {
+        ...u,
+        id: e.id,
+        generalInfo: u.generalInfo ? appendText(e.generalInfo, u.generalInfo) : null,
+        goalProgress: u.goalProgress ? appendText(e.goalProgress ?? '', u.goalProgress) : null
+      }
     }),
     lore: result.lore.map((u) => {
       const e = existing.lore.find((l) => l.id === u.id || norm(l.title) === norm(u.title))

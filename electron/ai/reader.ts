@@ -14,6 +14,7 @@ import { docToText } from '../../src/renderer/lib/text'
 import { AiReadSchema } from './schema'
 import { RECENT_SUMMARIES, firstName, firstSentence, mentionChecker, protectUnseenText } from './context'
 import { hashText } from '../../src/shared/hash'
+import { usageCost, type TokenUsage } from '../../src/shared/pricing'
 
 const SYSTEM_PROMPT = `You are the continuity keeper for a novel in progress. You read one chapter at a time and keep the author's reference notes up to date: characters, lore, places, the outline and chapter summaries.
 
@@ -27,6 +28,7 @@ How to update:
 - Return only items that this chapter adds to or changes, and set every unchanged field to null.
 - For text fields (generalInfo, lore content, place description), return the full updated text: keep what is already there and work in the new facts. Keep it concise and factual.
 - location, equipment and currentGoal describe the state at the END of this chapter.
+- goalProgress tracks how far a character has come toward their goals across the book so far: keep the earlier progress and add what this chapter changes (steps taken, setbacks, a goal reached, changed or given up).
 - Minor characters who are only named in passing don't need an entry.
 - beatsHappened lists ids of outline beats that clearly take place in this chapter.`
 
@@ -66,7 +68,8 @@ async function gatherContext(projectPath: string, chapterId: string) {
       generalInfo: c.generalInfo,
       equipment: c.equipment,
       location: c.location,
-      currentGoal: c.currentGoal
+      currentGoal: c.currentGoal,
+      goalProgress: c.goalProgress ?? ''
     })),
     otherCharacters: characters.filter((c) => !fullChars.includes(c)).map((c) => ({ id: c.id, name: c.name, aliases: c.aliases })),
     lore: fullLore.map((l) => ({ id: l.id, title: l.title, category: l.category, content: l.content, tags: l.tags })),
@@ -118,7 +121,7 @@ function validate(raw: unknown): AiReadResult {
   return AiReadSchema.parse(raw)
 }
 
-async function readWithClaude(apiKey: string, model: string, user: string): Promise<AiReadResult> {
+async function readWithClaude(apiKey: string, model: string, user: string): Promise<{ result: AiReadResult; usage: TokenUsage }> {
   const client = new Anthropic({ apiKey })
   try {
     const response = await client.messages.parse({
@@ -131,7 +134,14 @@ async function readWithClaude(apiKey: string, model: string, user: string): Prom
     if (response.stop_reason === 'refusal') throw new Error('Claude declined to read this chapter.')
     if (response.stop_reason === 'max_tokens') throw new Error('The answer was cut off. Try a shorter chapter.')
     if (!response.parsed_output) throw new Error('Claude returned an answer that could not be read.')
-    return validate(response.parsed_output)
+    const u = response.usage
+    const usage: TokenUsage = {
+      inputTokens: u.input_tokens ?? 0,
+      outputTokens: u.output_tokens ?? 0,
+      cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+      cacheReadTokens: u.cache_read_input_tokens ?? 0
+    }
+    return { result: validate(response.parsed_output), usage }
   } catch (err) {
     if (err instanceof Anthropic.AuthenticationError) throw new Error('Your Claude API key was rejected. Check it in Settings.')
     if (err instanceof Anthropic.RateLimitError) throw new Error('Claude is rate limiting requests. Try again in a minute.')
@@ -186,7 +196,9 @@ export async function aiReadChapter(
   if (settings.provider === 'claude') {
     const key = await getClaudeKey()
     if (!key) throw new Error('Add your Claude API key in Settings first.')
-    return { result: finish(await readWithClaude(key, settings.claudeModel, user)), textHash, model: settings.claudeModel, text }
+    const { result, usage } = await readWithClaude(key, settings.claudeModel, user)
+    const costUsd = usageCost(settings.claudeModel, usage)
+    return { result: finish(result), textHash, model: settings.claudeModel, usage, costUsd, text }
   }
   if (settings.provider === 'ollama') {
     return { result: finish(await readWithOllama(settings.ollamaUrl, settings.ollamaModel, user)), textHash, model: settings.ollamaModel, text }

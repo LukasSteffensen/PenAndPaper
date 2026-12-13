@@ -42,6 +42,7 @@ export function newCharacter(name = 'New character'): Character {
     equipment: [],
     location: '',
     currentGoal: '',
+    goalProgress: '',
     notes: '',
     createdAt: t,
     updatedAt: t,

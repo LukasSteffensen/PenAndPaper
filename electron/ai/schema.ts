@@ -20,7 +20,13 @@ export const AiReadSchema = z.object({
           .describe('full updated general information (appearance, background, personality, relationships), or null'),
         equipment: z.array(z.string()).nullable().describe('full list of what they carry/wear at the END of this chapter, or null'),
         location: z.string().nullable().describe('where they are at the END of this chapter, or null'),
-        currentGoal: z.string().nullable().describe('what they want at the END of this chapter, or null')
+        currentGoal: z.string().nullable().describe('what they want at the END of this chapter, or null'),
+        goalProgress: z
+          .string()
+          .nullable()
+          .describe(
+            'full updated account of how far they have come toward their goals so far: steps taken, setbacks, goals reached or given up. null if unchanged'
+          )
       })
     )
     .describe('Only characters that appear or are meaningfully mentioned, and only with fields that changed.'),
