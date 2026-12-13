@@ -4,6 +4,7 @@ import { MODULES } from '../modules/registry'
 import { useApp } from '../store'
 import { ExportDialog } from './ExportDialog'
 import { Icon } from './Icons'
+import { ErrorBoundary } from './ErrorBoundary'
 
 export function Workspace() {
   const { module, setModule, focusMode, setFocusMode, closeProject, setSettingsOpen, project, saveState, saveError } =
@@ -65,7 +66,9 @@ export function Workspace() {
         </nav>
       )}
       <main className="module">
-        <Active />
+        <ErrorBoundary key={module} area={active.label} backLabel="Back to the manuscript" onBack={() => setModule('manuscript')}>
+          <Active />
+        </ErrorBoundary>
       </main>
       {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} />}
     </div>

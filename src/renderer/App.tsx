@@ -4,6 +4,7 @@ import { useApp } from './store'
 import { Welcome } from './components/Welcome'
 import { Workspace } from './components/Workspace'
 import { SettingsDialog } from './components/SettingsDialog'
+import { ErrorBoundary, backgroundOutdated } from './components/ErrorBoundary'
 import { spellClient } from './editor/spell-client'
 import { grammarClient } from './editor/grammar'
 import { useEntities } from './entities'
@@ -64,8 +65,20 @@ export default function App() {
   if (!settingsLoaded) return null
   return (
     <>
-      {project ? <Workspace /> : <Welcome />}
-      {settingsOpen && <SettingsDialog />}
+      <ErrorBoundary area="The app" backLabel="Back to start" onBack={() => void useApp.getState().closeProject()}>
+        {project ? <Workspace /> : <Welcome />}
+      </ErrorBoundary>
+      {settingsOpen && (
+        <ErrorBoundary overlay area="Settings" backLabel="Close settings" onBack={() => useApp.getState().setSettingsOpen(false)}>
+          <SettingsDialog />
+        </ErrorBoundary>
+      )}
+      {backgroundOutdated() && (
+        <div className="outdated-banner" role="alert">
+          The app’s background process is out of date, so some features won’t work. Run <code>npm install</code>, then
+          start <code>npm run dev</code> again.
+        </div>
+      )}
     </>
   )
 }
