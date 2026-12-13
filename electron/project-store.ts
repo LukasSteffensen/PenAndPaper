@@ -1,0 +1,150 @@
+// Reads and writes project folders on disk. Everything stays local.
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import type { ChapterFile, OpenedProject, ProjectMeta } from '../src/shared/types'
+
+export const PROJECT_FILE = 'pen-and-paper.json'
+const CHAPTER_DIR = 'chapters'
+const RESERVED_DIRS = ['characters', 'lore', 'maps']
+const ID_PATTERN = /^[A-Za-z0-9_-]+$/
+
+/** Write a file atomically: write to a temp file, then rename over the target. */
+export async function writeFileAtomic(file: string, data: string): Promise<void> {
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+  await fs.writeFile(tmp, data, 'utf8')
+  try {
+    await fs.rename(tmp, file)
+  } catch (err) {
+    await fs.rm(tmp, { force: true })
+    throw err
+  }
+}
+
+function chapterPath(projectPath: string, id: string): string {
+  if (!ID_PATTERN.test(id)) throw new Error(`Invalid chapter id: ${id}`)
+  return path.join(projectPath, CHAPTER_DIR, `${id}.json`)
+}
+
+export function sanitizeFolderName(title: string): string {
+  const cleaned = title
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '')
+    .replace(/[. ]+$/g, '')
+    .trim()
+  return cleaned.slice(0, 80) || 'Untitled book'
+}
+
+async function exists(p: string): Promise<boolean> {
+  try {
+    await fs.access(p)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function newProjectMeta(title: string, author: string): ProjectMeta {
+  const now = new Date().toISOString()
+  return {
+    formatVersion: 1,
+    id: randomUUID(),
+    title: title.trim() || 'Untitled book',
+    author: author.trim(),
+    language: 'en-US',
+    wordTarget: 80000,
+    chapters: [
+      {
+        id: randomUUID(),
+        title: 'Chapter 1',
+        synopsis: '',
+        notes: '',
+        status: 'draft',
+        wordCount: 0,
+        createdAt: now,
+        updatedAt: now
+      }
+    ],
+    customWords: [],
+    createdAt: now,
+    updatedAt: now
+  }
+}
+
+/** Create a new project folder inside parentDir. Returns the opened project. */
+export async function createProject(parentDir: string, title: string, author: string): Promise<OpenedProject> {
+  const base = sanitizeFolderName(title)
+  let dir = path.join(parentDir, base)
+  for (let n = 2; await exists(dir); n++) dir = path.join(parentDir, `${base} (${n})`)
+
+  await fs.mkdir(path.join(dir, CHAPTER_DIR), { recursive: true })
+  for (const d of RESERVED_DIRS) await fs.mkdir(path.join(dir, d), { recursive: true })
+
+  const meta = newProjectMeta(title, author)
+  await saveMeta(dir, meta)
+  const first = meta.chapters[0]
+  await writeChapter(dir, { id: first.id, doc: { type: 'doc', content: [{ type: 'paragraph' }] } })
+  return { path: dir, meta }
+}
+
+/** Fill in fields that might be missing in older or hand-edited project files. */
+export function normalizeMeta(raw: Partial<ProjectMeta>): ProjectMeta {
+  const now = new Date().toISOString()
+  return {
+    formatVersion: 1,
+    id: raw.id ?? randomUUID(),
+    title: raw.title ?? 'Untitled book',
+    author: raw.author ?? '',
+    language: raw.language ?? 'en-US',
+    wordTarget: typeof raw.wordTarget === 'number' ? raw.wordTarget : 80000,
+    chapters: (raw.chapters ?? []).map((c) => ({
+      id: c.id,
+      title: c.title ?? 'Untitled chapter',
+      synopsis: c.synopsis ?? '',
+      notes: c.notes ?? '',
+      status: c.status ?? 'draft',
+      wordCount: c.wordCount ?? 0,
+      createdAt: c.createdAt ?? now,
+      updatedAt: c.updatedAt ?? now
+    })),
+    customWords: raw.customWords ?? [],
+    createdAt: raw.createdAt ?? now,
+    updatedAt: raw.updatedAt ?? now
+  }
+}
+
+/** Open a project. Accepts the project folder or the pen-and-paper.json file inside it. */
+export async function openProject(target: string): Promise<OpenedProject> {
+  const dir = path.basename(target) === PROJECT_FILE ? path.dirname(target) : target
+  const raw = await fs.readFile(path.join(dir, PROJECT_FILE), 'utf8')
+  const meta = normalizeMeta(JSON.parse(raw))
+  await fs.mkdir(path.join(dir, CHAPTER_DIR), { recursive: true })
+  return { path: dir, meta }
+}
+
+export async function saveMeta(projectPath: string, meta: ProjectMeta): Promise<void> {
+  await writeFileAtomic(path.join(projectPath, PROJECT_FILE), JSON.stringify(meta, null, 2) + '\n')
+}
+
+export async function readChapter(projectPath: string, id: string): Promise<ChapterFile | null> {
+  try {
+    const raw = await fs.readFile(chapterPath(projectPath, id), 'utf8')
+    return JSON.parse(raw) as ChapterFile
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
+export async function writeChapter(projectPath: string, file: ChapterFile): Promise<void> {
+  await fs.mkdir(path.join(projectPath, CHAPTER_DIR), { recursive: true })
+  await writeFileAtomic(chapterPath(projectPath, file.id), JSON.stringify(file, null, 2) + '\n')
+}
+
+/** Deleted chapters are moved to chapters/.trash instead of being removed outright. */
+export async function removeChapter(projectPath: string, id: string): Promise<void> {
+  const src = chapterPath(projectPath, id)
+  if (!(await exists(src))) return
+  const trash = path.join(projectPath, CHAPTER_DIR, '.trash')
+  await fs.mkdir(trash, { recursive: true })
+  await fs.rename(src, path.join(trash, `${id}.${Date.now()}.json`))
+}

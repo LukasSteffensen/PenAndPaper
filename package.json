@@ -1,0 +1,130 @@
+{
+  "name": "pen-and-paper",
+  "productName": "Pen and Paper",
+  "version": "0.1.0",
+  "description": "A local-first desktop app for writing books and keeping track of characters, storyline, map and lore.",
+  "author": "LukasSteffensen",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"node scripts/build-electron.mjs --watch\" \"wait-on tcp:5173 dist-electron/main.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build": "tsc --noEmit && vite build && node scripts/build-electron.mjs",
+    "start": "electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dist": "npm run build && electron-builder --win",
+    "dist:dir": "npm run build && electron-builder --dir",
+    "test:e2e": "npm run build && node tests/smoke.e2e.mjs"
+  },
+  "devDependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@tiptap/extension-text-align": "^3.35.2",
+    "@tiptap/extension-typography": "^3.35.2",
+    "@tiptap/extensions": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "dictionary-da": "^6.0.0",
+    "dictionary-de": "^3.0.0",
+    "dictionary-en": "^4.0.0",
+    "dictionary-en-gb": "^3.0.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "nspell": "^2.1.5",
+    "playwright": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "5.9",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1",
+    "zustand": "^5.1.0"
+  },
+  "build": {
+    "appId": "com.lukassteffensen.penandpaper",
+    "productName": "Pen and Paper",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/dictionary-en",
+        "to": "dictionaries/dictionary-en",
+        "filter": [
+          "index.aff",
+          "index.dic",
+          "license"
+        ]
+      },
+      {
+        "from": "node_modules/dictionary-en-gb",
+        "to": "dictionaries/dictionary-en-gb",
+        "filter": [
+          "index.aff",
+          "index.dic",
+          "license"
+        ]
+      },
+      {
+        "from": "node_modules/dictionary-de",
+        "to": "dictionaries/dictionary-de",
+        "filter": [
+          "index.aff",
+          "index.dic",
+          "license"
+        ]
+      },
+      {
+        "from": "node_modules/dictionary-da",
+        "to": "dictionaries/dictionary-da",
+        "filter": [
+          "index.aff",
+          "index.dic",
+          "license"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Pen-and-Paper-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LukasSteffensen/PenAndPaper.git"
+  }
+}

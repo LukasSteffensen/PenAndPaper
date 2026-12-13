@@ -1,0 +1,110 @@
+// End-to-end smoke test: launches the built Electron app, creates a book, writes text,
+// checks spellcheck underlines, autosave, chapters and the overview. Run with: npm run test:e2e
+import { _electron as electron } from 'playwright'
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+const work = mkdtempSync(path.join(tmpdir(), 'pen-e2e-'))
+const shots = process.env.SHOTS_DIR
+const app = await electron.launch({
+  // APP_EXEC lets the test run against a packaged build instead of the source folder.
+  ...(process.env.APP_EXEC ? { executablePath: process.env.APP_EXEC } : {}),
+  args: [...(process.env.APP_EXEC ? [] : ['.']), '--no-sandbox', ...(process.env.CI_HEADLESS ? ['--disable-gpu', '--use-gl=swiftshader'] : [])],
+  env: { ...process.env, PEN_USER_DATA: path.join(work, 'userdata'), PEN_TEST_CREATE_DIR: work }
+})
+const assert = (cond, msg) => {
+  if (!cond) throw new Error('Assertion failed: ' + msg)
+  console.log('ok -', msg)
+}
+const errors = []
+try {
+  const win = await app.firstWindow()
+  win.on('pageerror', (e) => errors.push(e.message))
+  win.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  await win.setViewportSize?.({ width: 1400, height: 900 })
+  await win.getByPlaceholder('Book title').fill('The Test Book')
+  await win.getByPlaceholder('Author (optional)').fill('Lukas')
+  if (shots) await win.screenshot({ path: `${shots}/1-welcome.png` })
+  await win.getByRole('button', { name: 'Create book…' }).click()
+  await win.locator('.ProseMirror').waitFor()
+  assert(await win.locator('.book-title').textContent() === 'The Test Book', 'book opens after create')
+
+  await win.locator('.ProseMirror').click()
+  await win.keyboard.type('Once upon a tiem there was a dragn named Fyrlocke. "Hello," she said... ')
+  await win.waitForFunction(() => document.querySelectorAll('.spell-error').length >= 3, null, { timeout: 15000 })
+  const bad = await win.locator('.spell-error').allTextContents()
+  assert(bad.includes('tiem') && bad.includes('dragn'), `misspellings underlined: ${bad.join(', ')}`)
+  const text = await win.locator('.ProseMirror').textContent()
+  assert(text.includes('“Hello,”') && text.includes('…'), 'smart quotes and ellipsis applied')
+
+  // Right-click a misspelling and apply a suggestion.
+  await win.locator('.spell-error', { hasText: 'tiem' }).click({ button: 'right' })
+  await win.locator('.context-menu .menu-item.strong').first().waitFor()
+  const suggestions = await win.locator('.context-menu .menu-item.strong').allTextContents()
+  assert(suggestions.includes('time'), `suggestions offered: ${suggestions.join(', ')}`)
+  if (shots) await win.screenshot({ path: `${shots}/2-spelling-menu.png` })
+  await win.locator('.context-menu .menu-item.strong', { hasText: /^time$/ }).click()
+  await win.locator('.spell-error', { hasText: 'Fyrlocke' }).click({ button: 'right' })
+  await win.getByRole('button', { name: 'Add to book dictionary' }).click()
+  await win.waitForTimeout(800)
+  const bad2 = await win.locator('.spell-error').allTextContents()
+  assert(!bad2.includes('tiem') && !bad2.includes('Fyrlocke'), `after fixes: ${bad2.join(', ')}`)
+
+  // Bold via toolbar.
+  await win.keyboard.press('Control+End')
+  await win.keyboard.press('Control+b')
+  await win.keyboard.type('Bold words.')
+  assert((await win.locator('.ProseMirror strong').count()) > 0, 'bold formatting')
+
+  // Autosave.
+  await win.waitForTimeout(1500)
+  const bookDir = path.join(work, 'The Test Book')
+  const meta = JSON.parse(readFileSync(path.join(bookDir, 'pen-and-paper.json'), 'utf8'))
+  const chFile = JSON.parse(readFileSync(path.join(bookDir, 'chapters', `${meta.chapters[0].id}.json`), 'utf8'))
+  assert(JSON.stringify(chFile.doc).includes('Once upon a time'), 'chapter saved to disk')
+  assert(meta.customWords.includes('Fyrlocke'), 'custom word saved to project')
+  assert(meta.chapters[0].wordCount > 10, `word count saved (${meta.chapters[0].wordCount})`)
+
+  // Find.
+  await win.keyboard.press('Control+f')
+  await win.getByPlaceholder('Find').fill('dragn')
+  assert((await win.locator('.search-match').count()) === 1, 'find highlights match')
+  await win.keyboard.press('Escape')
+
+  // Add a second chapter and write in it.
+  await win.getByTitle('Add chapter').click()
+  await win.locator('.chapter-row').nth(1).waitFor()
+  assert((await win.locator('.chapter-row').count()) === 2, 'second chapter added')
+  await win.locator('.ProseMirror').click()
+  await win.keyboard.type('The second chapter begins here.')
+  if (shots) await win.screenshot({ path: `${shots}/3-editor.png` })
+  await win.locator('.chapter-row').nth(0).click()
+  await win.waitForFunction(() => document.querySelector('.ProseMirror')?.textContent?.includes('Once upon'))
+  assert(true, 'switching chapters loads the right text')
+
+  // Overview.
+  await win.getByTitle('Chapter overview').click()
+  assert((await win.locator('.chapter-card:not(.add-card)').count()) === 2, 'overview shows chapter cards')
+  await win.locator('.card-synopsis').first().fill('Our hero meets a dragon.')
+  if (shots) await win.screenshot({ path: `${shots}/4-overview.png` })
+  await win.waitForTimeout(1000)
+  const meta2 = JSON.parse(readFileSync(path.join(bookDir, 'pen-and-paper.json'), 'utf8'))
+  assert(meta2.chapters[0].synopsis === 'Our hero meets a dragon.', 'synopsis saved')
+  assert(meta2.chapters[1].wordCount === 5, `second chapter word count (${meta2.chapters[1].wordCount})`)
+  assert(readdirSync(path.join(bookDir, 'chapters')).filter((f) => f.endsWith('.json')).length === 2, 'two chapter files')
+
+  // Settings + dark theme.
+  await win.getByTitle('Settings').click()
+  await win.locator('.modal select').filter({ hasText: 'Light' }).selectOption('dark')
+  await win.getByRole('button', { name: 'Done' }).click()
+  await win.getByTitle('Manuscript').click()
+  await win.locator('.ProseMirror').waitFor()
+  if (shots) await win.screenshot({ path: `${shots}/5-dark.png` })
+
+  const relevant = errors.filter((e) => !/Autofill|DevTools/.test(e))
+  assert(relevant.length === 0, `no renderer errors ${relevant.join(' | ')}`)
+  console.log('\nSmoke test passed')
+} finally {
+  await app.close()
+}

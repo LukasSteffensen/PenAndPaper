@@ -1,0 +1,138 @@
+// Types shared between the Electron main process and the renderer.
+
+/** A TipTap / ProseMirror JSON document. */
+export interface DocJSON {
+  type: string
+  attrs?: Record<string, unknown>
+  content?: DocJSON[]
+  marks?: { type: string; attrs?: Record<string, unknown> }[]
+  text?: string
+}
+
+export type ChapterStatus = 'idea' | 'draft' | 'revised' | 'final'
+
+export interface ChapterMeta {
+  id: string
+  title: string
+  synopsis: string
+  notes: string
+  status: ChapterStatus
+  wordCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type SpellLanguage = 'en-US' | 'en-GB' | 'de-DE' | 'da-DK'
+
+/**
+ * The project file (pen-and-paper.json) at the root of a project folder.
+ *
+ * Folder layout:
+ *   pen-and-paper.json   this file
+ *   chapters/<id>.json   chapter content (TipTap JSON)
+ *   characters/, lore/, maps/   reserved for upcoming modules
+ */
+export interface ProjectMeta {
+  formatVersion: 1
+  id: string
+  title: string
+  author: string
+  language: SpellLanguage
+  wordTarget: number
+  chapters: ChapterMeta[]
+  /** Words added to this project's dictionary (names, places, invented words). */
+  customWords: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ChapterFile {
+  id: string
+  doc: DocJSON
+}
+
+export type Theme = 'light' | 'dark' | 'sepia'
+
+export interface GrammarSettings {
+  enabled: boolean
+  /** Base URL of a LanguageTool server, e.g. http://localhost:8081 or https://api.languagetool.org */
+  serverUrl: string
+}
+
+export interface AppSettings {
+  theme: Theme
+  editorFont: 'serif' | 'sans' | 'mono'
+  editorFontSize: number
+  editorWidth: number
+  spellcheck: boolean
+  grammar: GrammarSettings
+  recentProjects: { path: string; title: string; openedAt: string }[]
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
+  editorFont: 'serif',
+  editorFontSize: 18,
+  editorWidth: 720,
+  spellcheck: true,
+  grammar: { enabled: false, serverUrl: 'http://localhost:8081' },
+  recentProjects: []
+}
+
+export interface OpenedProject {
+  path: string
+  meta: ProjectMeta
+}
+
+export interface GrammarMatch {
+  offset: number
+  length: number
+  message: string
+  shortMessage: string
+  replacements: string[]
+  ruleId: string
+  issueType: string
+}
+
+export interface GrammarResult {
+  ok: boolean
+  error?: string
+  matches: GrammarMatch[]
+}
+
+export interface ExportFile {
+  defaultName: string
+  content: string
+  filters: { name: string; extensions: string[] }[]
+}
+
+/** The API exposed to the renderer through the preload script (window.api). */
+export interface PenApi {
+  settings: {
+    get(): Promise<AppSettings>
+    set(settings: AppSettings): Promise<void>
+  }
+  project: {
+    create(title: string, author: string): Promise<OpenedProject | null>
+    openDialog(): Promise<OpenedProject | null>
+    open(path: string): Promise<OpenedProject>
+    saveMeta(path: string, meta: ProjectMeta): Promise<void>
+    reveal(path: string): Promise<void>
+  }
+  chapter: {
+    read(projectPath: string, id: string): Promise<ChapterFile | null>
+    write(projectPath: string, file: ChapterFile): Promise<void>
+    remove(projectPath: string, id: string): Promise<void>
+  }
+  dictionary: {
+    load(lang: SpellLanguage): Promise<{ aff: string; dic: string }>
+  }
+  grammar: {
+    check(serverUrl: string, text: string, language: string): Promise<GrammarResult>
+  }
+  exportFile(file: ExportFile): Promise<string | null>
+  app: {
+    onBeforeClose(handler: () => Promise<void> | void): void
+    toggleFullscreen(): Promise<boolean>
+  }
+}
