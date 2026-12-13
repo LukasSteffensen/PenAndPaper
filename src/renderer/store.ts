@@ -93,7 +93,14 @@ export const useApp = create<AppState>((set, get) => {
     focusCharacterId: null,
 
     async init() {
-      const settings = await api().settings.get()
+      const raw = await api().settings.get()
+      // Fill in anything missing, e.g. when an older background process sends older settings.
+      const settings: AppSettings = {
+        ...DEFAULT_SETTINGS,
+        ...raw,
+        ai: { ...DEFAULT_SETTINGS.ai, ...(raw?.ai ?? {}) },
+        grammar: { ...DEFAULT_SETTINGS.grammar, ...(raw?.grammar ?? {}) }
+      }
       set({ settings, settingsLoaded: true })
     },
 

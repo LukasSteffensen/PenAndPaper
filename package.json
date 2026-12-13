@@ -1,7 +1,7 @@
 {
   "name": "pen-and-paper",
   "productName": "Pen and Paper",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A local-first desktop app for writing books and keeping track of characters, storyline, map and lore.",
   "author": "LukasSteffensen",
   "license": "UNLICENSED",
@@ -15,7 +15,9 @@
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win",
     "dist:dir": "npm run build && electron-builder --dir",
-    "test:e2e": "npm run build && node tests/smoke.e2e.mjs"
+    "test:e2e": "npm run build && node tests/smoke.e2e.mjs",
+    "predev": "node scripts/check-deps.mjs",
+    "prebuild": "node scripts/check-deps.mjs"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
@@ -128,5 +130,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/LukasSteffensen/PenAndPaper.git"
+  },
+  "overrides": {
+    "tar": "^8.1.8"
   }
 }
