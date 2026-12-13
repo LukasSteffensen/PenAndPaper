@@ -4,6 +4,7 @@ import { _electron as electron } from 'playwright'
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import http from 'node:http'
 
 const work = mkdtempSync(path.join(tmpdir(), 'pen-e2e-'))
 const shots = process.env.SHOTS_DIR
@@ -159,10 +160,75 @@ try {
   assert(place.x > 0.3 && place.x < 0.7 && place.y > 0.3 && place.y < 0.7, `pin position saved (${place.x.toFixed(2)}, ${place.y.toFixed(2)})`)
   assert(readdirSync(path.join(bookDir, 'maps')).some((f) => f.startsWith('world.')), 'map image copied into the book')
 
+  // AI reader, against a fake local Ollama server.
+  const requests = []
+  const server = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (d) => (body += d))
+    req.on('end', () => {
+      requests.push(JSON.parse(body))
+      const answer = {
+        chapterSummary: 'Mira sets out and meets a dragon.',
+        characters: [
+          { id: null, name: 'Mira Dragn', aliases: null, role: null, generalInfo: null,
+            equipment: ['Silver sword', 'Old map'], location: null, currentGoal: 'Reach the Ember Order' },
+          { id: null, name: 'Fyrlocke', aliases: null, role: 'Dragon', generalInfo: 'A dragon.', equipment: null, location: null, currentGoal: null }
+        ],
+        lore: [{ id: null, title: 'The Ember Order', category: 'Faction', content: 'An order of knights.', tags: null }],
+        places: [],
+        beatsHappened: []
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ message: { role: 'assistant', content: JSON.stringify(answer) } }))
+    })
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const aiUrl = `http://127.0.0.1:${server.address().port}`
+  const chapterId = meta.chapters[0].id
+  const chapterPath = path.join(bookDir, 'chapters', `${chapterId}.json`)
+
+  await win.getByTitle('Settings').click()
+  await win.locator('.settings-section select').filter({ hasText: 'Ollama' }).selectOption('ollama')
+  const urlInput = win.locator('.field', { hasText: 'Ollama URL' }).locator('input')
+  await urlInput.fill(aiUrl)
+  await win.getByText('Read a chapter automatically').click() // turn auto off for the test
+  await win.getByRole('button', { name: 'Done', exact: true }).click()
+  await win.waitForTimeout(800)
+  const chapterBefore = readFileSync(chapterPath, 'utf8')
+
+  await win.getByTitle('AI reader', { exact: true }).click()
+  await win.getByRole('button', { name: /^Read “Chapter 1” now$/ }).click()
+  await win.locator('.ai-run').first().waitFor({ timeout: 15000 })
+  if (shots) await win.screenshot({ path: `${shots}/10-ai.png` })
+  assert(requests.length === 1 && JSON.stringify(requests[0].messages).includes('Once upon a time'), 'AI was sent the chapter text')
+  assert(JSON.stringify(requests[0].messages).includes('Never write, continue, rewrite or edit the story'), 'AI prompt forbids writing')
+  await win.waitForTimeout(1200)
+  assert(readFileSync(chapterPath, 'utf8') === chapterBefore, 'manuscript file untouched by the AI')
+  const charsAfter = readdirSync(charDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(charDir, f), 'utf8')))
+  const mira = charsAfter.find((c) => c.name === 'Mira Dragn')
+  assert(mira.currentGoal === 'Reach the Ember Order' && mira.equipment.includes('Old map'), 'AI updated the existing character')
+  assert(mira.fieldSources.currentGoal.by === 'ai' && mira.fieldSources.currentGoal.chapterId === chapterId, 'AI update tagged with its chapter')
+  assert(charsAfter.some((c) => c.name === 'Fyrlocke'), 'AI added a new character')
+  const meta3 = JSON.parse(readFileSync(path.join(bookDir, 'pen-and-paper.json'), 'utf8'))
+  assert(meta3.chapters[0].summary === 'Our hero meets a dragon.', 'AI did not overwrite the summary you wrote')
+  assert(meta3.chapters[1].summary === '', 'other chapters untouched')
+
+  await win.getByTitle('Characters', { exact: true }).click()
+  await win.locator('.chapter-row', { hasText: 'Mira Dragn' }).click()
+  assert((await win.locator('.source-tag.ai').count()) >= 2, 'character sheet shows "Filled by AI" tags')
+  if (shots) await win.screenshot({ path: `${shots}/11-ai-character.png` })
+
+  await win.getByTitle('AI reader', { exact: true }).click()
+  await win.locator('.ai-run').first().getByRole('button', { name: 'Undo' }).click()
+  await win.waitForTimeout(1200)
+  const charsUndone = readdirSync(charDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(charDir, f), 'utf8')))
+  assert(charsUndone.length === 1 && charsUndone[0].currentGoal === 'Find her brother', 'undo restores the AI changes')
+  server.close()
+
   // Settings + dark theme.
   await win.getByTitle('Settings').click()
   await win.locator('.modal select').filter({ hasText: 'Light' }).selectOption('dark')
-  await win.getByRole('button', { name: 'Done' }).click()
+  await win.getByRole('button', { name: 'Done', exact: true }).click()
   await win.getByTitle('Manuscript').click()
   await win.locator('.ProseMirror').waitFor()
   if (shots) await win.screenshot({ path: `${shots}/5-dark.png` })

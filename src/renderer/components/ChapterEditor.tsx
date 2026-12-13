@@ -8,7 +8,8 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { DocJSON, SpellLanguage } from '../../shared/types'
 import { api } from '../api'
 import { useApp } from '../store'
-import { countWords } from '../lib/text'
+import { countWords, docToText } from '../lib/text'
+import { noteChapterSaved } from '../ai/runner'
 import { Spellcheck, spellcheckKey, type SpellDecorationSpec } from '../editor/spellcheck'
 import { Grammar, grammarKey, type GrammarDecorationSpec } from '../editor/grammar'
 import { Search } from '../editor/search'
@@ -86,6 +87,7 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
       const current = useApp.getState().project?.meta.chapters.find((c) => c.id === chapterId)
       if (current && current.wordCount !== wordCount) updateChapter(chapterId, { wordCount })
       else setSaveState('saved')
+      noteChapterSaved(chapterId, docToText(doc), wordCount)
     } catch (err) {
       dirty.current = true
       setSaveState('error', (err as Error).message)

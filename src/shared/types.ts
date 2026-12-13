@@ -17,6 +17,8 @@ export interface ChapterMeta {
   /** What happens in the chapter. Can be written by you or filled in by the AI reader. */
   summary: string
   summarySource?: FieldSource
+  /** Hash of the chapter text the AI reader last read, so unchanged chapters aren't read again. */
+  aiReadHash?: string
   notes: string
   status: ChapterStatus
   wordCount: number
@@ -62,7 +64,19 @@ export interface GrammarSettings {
   serverUrl: string
 }
 
+export type AiProvider = 'off' | 'claude' | 'ollama'
+
+export interface AiSettings {
+  provider: AiProvider
+  /** Read a chapter automatically after you pause writing. */
+  auto: boolean
+  claudeModel: string
+  ollamaUrl: string
+  ollamaModel: string
+}
+
 export interface AppSettings {
+  ai: AiSettings
   theme: Theme
   editorFont: 'serif' | 'sans' | 'mono'
   editorFontSize: number
@@ -73,6 +87,13 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  ai: {
+    provider: 'off',
+    auto: true,
+    claudeModel: 'claude-opus-5-5',
+    ollamaUrl: 'http://localhost:11434',
+    ollamaModel: 'llama3.1'
+  },
   theme: 'light',
   editorFont: 'serif',
   editorFontSize: 18,
@@ -173,12 +194,65 @@ export interface Place extends EntityBase {
   y: number | null
 }
 
+// ---------- AI reader ----------
+
+/**
+ * What the AI reader proposes after reading one chapter. It can only describe the side sections:
+ * there is deliberately no field for manuscript text. `null` means "no change".
+ */
+export interface AiReadResult {
+  chapterSummary: string
+  characters: {
+    id: string | null
+    name: string
+    aliases: string[] | null
+    role: string | null
+    generalInfo: string | null
+    equipment: string[] | null
+    location: string | null
+    currentGoal: string | null
+  }[]
+  lore: { id: string | null; title: string; category: LoreCategory; content: string | null; tags: string[] | null }[]
+  places: { id: string | null; name: string; description: string | null }[]
+  beatsHappened: string[]
+}
+
+export interface AiReadResponse {
+  result: AiReadResult
+  /** Hash of the chapter text that was read (see shared/hash.ts). */
+  textHash: string
+  model: string
+}
+
+export interface AiChange {
+  kind: EntityKind | 'chapter'
+  id: string
+  label: string
+  field: string
+  before: unknown
+  after: unknown
+  /** True if the item was created by this run. */
+  created?: boolean
+  beforeSource?: FieldSource
+}
+
+/** A record of one AI read, so its changes can be reviewed and undone. */
+export interface AiRun extends EntityBase {
+  chapterId: string
+  chapterTitle: string
+  provider: AiProvider
+  model: string
+  changes: AiChange[]
+  undone: boolean
+}
+
 /** Entity kinds, each stored as one JSON file per item in a folder of the same name. */
 export interface EntityKinds {
   characters: Character
   plan: PlanSection
   lore: LoreEntry
   places: Place
+  'ai-history': AiRun
 }
 export type EntityKind = keyof EntityKinds
 
@@ -204,6 +278,12 @@ export interface PenApi {
     list<K extends EntityKind>(projectPath: string, kind: K): Promise<EntityKinds[K][]>
     write<K extends EntityKind>(projectPath: string, kind: K, entity: EntityKinds[K]): Promise<void>
     remove(projectPath: string, kind: EntityKind, id: string): Promise<void>
+  }
+  ai: {
+    hasClaudeKey(): Promise<boolean>
+    setClaudeKey(key: string | null): Promise<void>
+    /** Reads one chapter (from disk, read-only) and returns proposed updates for the side sections. */
+    readChapter(projectPath: string, chapterId: string, settings: AiSettings): Promise<AiReadResponse>
   }
   map: {
     /** Lets the user pick an image, copies it into the book's maps/ folder and returns it as a data URL. */

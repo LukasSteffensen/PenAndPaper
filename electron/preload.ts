@@ -23,6 +23,11 @@ const api: PenApi = {
     write: (p, kind, entity) => ipcRenderer.invoke('entities:write', p, kind, entity),
     remove: (p, kind, id) => ipcRenderer.invoke('entities:remove', p, kind, id)
   },
+  ai: {
+    hasClaudeKey: () => ipcRenderer.invoke('ai:has-claude-key'),
+    setClaudeKey: (key) => ipcRenderer.invoke('ai:set-claude-key', key),
+    readChapter: (p, chapterId, settings) => ipcRenderer.invoke('ai:read-chapter', p, chapterId, settings)
+  },
   map: {
     chooseImage: (p) => ipcRenderer.invoke('map:choose', p),
     loadImage: (p) => ipcRenderer.invoke('map:load', p)

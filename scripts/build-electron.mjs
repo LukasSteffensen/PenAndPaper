@@ -11,6 +11,7 @@ const options = {
   target: 'node22',
   external: ['electron'],
   sourcemap: true,
+  minify: !watch,
   logLevel: 'info'
 }
 

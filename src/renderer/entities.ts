@@ -18,11 +18,13 @@ interface EntityState extends Lists {
     patch: Partial<EntityKinds[K]>,
     source?: Omit<FieldSource, 'at'>
   ): void
+  /** Replace a whole entity (used by AI undo to restore fields and their sources). */
+  replace<K extends EntityKind>(kind: K, entity: EntityKinds[K]): void
   remove(kind: EntityKind, id: string): Promise<void>
   flush(): Promise<void>
 }
 
-const KINDS: EntityKind[] = ['characters', 'plan', 'lore', 'places']
+const KINDS: EntityKind[] = ['characters', 'plan', 'lore', 'places', 'ai-history']
 const SAVE_DELAY = 600
 const pending = new Map<string, { kind: EntityKind; id: string }>()
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -113,6 +115,7 @@ export const useEntities = create<EntityState>((set, get) => {
     plan: [],
     lore: [],
     places: [],
+    'ai-history': [],
     loadedFor: null,
 
     async load(projectPath) {
@@ -122,12 +125,13 @@ export const useEntities = create<EntityState>((set, get) => {
       lists.plan = (lists.plan ?? []).map((p) => normalize(newPlanSection('', 0), p)).sort((a, b) => a.order - b.order)
       lists.lore = (lists.lore ?? []).map((l) => normalize(newLoreEntry(), l))
       lists.places = (lists.places ?? []).map((p) => normalize(newPlace(), p))
+      lists['ai-history'] = (lists['ai-history'] ?? []).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       set({ ...(lists as Lists), loadedFor: projectPath })
     },
 
     clear() {
       pending.clear()
-      set({ characters: [], plan: [], lore: [], places: [], loadedFor: null })
+      set({ characters: [], plan: [], lore: [], places: [], 'ai-history': [], loadedFor: null })
     },
 
     add(kind, entity) {
@@ -147,6 +151,13 @@ export const useEntities = create<EntityState>((set, get) => {
         })
       } as Partial<EntityState>)
       schedule(kind, id)
+    },
+
+    replace(kind, entity) {
+      set({
+        [kind]: (get()[kind] as { id: string }[]).map((e) => (e.id === entity.id ? entity : e))
+      } as Partial<EntityState>)
+      schedule(kind, entity.id)
     },
 
     async remove(kind, id) {

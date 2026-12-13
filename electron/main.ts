@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, shell } from 'electron'
+import { aiReadChapter } from './ai/reader'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
@@ -20,6 +21,7 @@ import {
 import {
   DEFAULT_SETTINGS,
   type AppSettings,
+  type AiSettings,
   type ChapterFile,
   type EntityKind,
   type ExportFile,
@@ -43,11 +45,38 @@ let mainWindow: BrowserWindow | null = null
 let closeConfirmed = false
 
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
+const claudeKeyFile = () => path.join(app.getPath('userData'), 'claude-key.bin')
+
+/** The Claude API key is encrypted with the OS keychain (DPAPI on Windows) and never sent to the renderer. */
+async function getClaudeKey(): Promise<string | null> {
+  if (process.env.PEN_TEST_CLAUDE_KEY) return process.env.PEN_TEST_CLAUDE_KEY
+  try {
+    const data = await fs.readFile(claudeKeyFile())
+    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(data) : data.toString('utf8')
+  } catch {
+    return null
+  }
+}
+
+async function setClaudeKey(key: string | null): Promise<void> {
+  if (!key) {
+    await fs.rm(claudeKeyFile(), { force: true })
+    return
+  }
+  await fs.mkdir(app.getPath('userData'), { recursive: true })
+  const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(key.trim()) : Buffer.from(key.trim())
+  await fs.writeFile(claudeKeyFile(), data)
+}
 
 async function readSettings(): Promise<AppSettings> {
   try {
     const raw = JSON.parse(await fs.readFile(settingsFile(), 'utf8'))
-    return { ...DEFAULT_SETTINGS, ...raw, grammar: { ...DEFAULT_SETTINGS.grammar, ...(raw.grammar ?? {}) } }
+    return {
+      ...DEFAULT_SETTINGS,
+      ...raw,
+      grammar: { ...DEFAULT_SETTINGS.grammar, ...(raw.grammar ?? {}) },
+      ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai ?? {}) }
+    }
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
@@ -159,6 +188,12 @@ function registerIpc() {
   ipcMain.handle('entities:list', (_e, p: string, kind: EntityKind) => listEntities(p, kind))
   ipcMain.handle('entities:write', (_e, p: string, kind: EntityKind, entity: { id: string }) => writeEntity(p, kind, entity))
   ipcMain.handle('entities:remove', (_e, p: string, kind: EntityKind, id: string) => removeEntity(p, kind, id))
+
+  ipcMain.handle('ai:has-claude-key', async () => !!(await getClaudeKey()))
+  ipcMain.handle('ai:set-claude-key', (_e, key: string | null) => setClaudeKey(key))
+  ipcMain.handle('ai:read-chapter', (_e, p: string, chapterId: string, settings: AiSettings) =>
+    aiReadChapter(p, chapterId, settings, getClaudeKey)
+  )
 
   ipcMain.handle('map:choose', async (_e, p: string) => {
     if (process.env.PEN_TEST_MAP_IMAGE) return setMapImage(p, process.env.PEN_TEST_MAP_IMAGE)

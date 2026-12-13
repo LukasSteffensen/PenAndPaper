@@ -153,7 +153,7 @@ export async function removeChapter(projectPath: string, id: string): Promise<vo
 
 // ---------- Entities: one JSON file per item in <project>/<kind>/ ----------
 
-const ENTITY_KINDS: EntityKind[] = ['characters', 'plan', 'lore', 'places']
+const ENTITY_KINDS: EntityKind[] = ['characters', 'plan', 'lore', 'places', 'ai-history']
 
 function entityDir(projectPath: string, kind: EntityKind): string {
   if (!ENTITY_KINDS.includes(kind)) throw new Error(`Unknown entity kind: ${kind}`)
