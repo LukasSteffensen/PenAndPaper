@@ -17,7 +17,7 @@ import { newCharacter, newLoreEntry, newPlace, useEntities } from '../entities'
 import { newId, useApp } from '../store'
 
 /** Fields that describe "the state right now". A read of an earlier chapter must not overwrite a later one. */
-const CURRENT_STATE_FIELDS = new Set(['location', 'equipment', 'currentGoal'])
+const CURRENT_STATE_FIELDS = new Set(['location', 'equipment', 'currentGoal', 'goalProgress'])
 
 const norm = (s: string) => s.trim().toLowerCase()
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -132,7 +132,7 @@ export function applyAiResult(chapterId: string, result: AiReadResult): AiChange
   return changes
 }
 
-export function recordRun(chapterId: string, model: string, changes: AiChange[]): AiRun {
+export function recordRun(chapterId: string, model: string, changes: AiChange[], costUsd?: number): AiRun {
   const t = new Date().toISOString()
   const chapter = useApp.getState().project?.meta.chapters.find((c) => c.id === chapterId)
   const run: AiRun = {
@@ -145,7 +145,8 @@ export function recordRun(chapterId: string, model: string, changes: AiChange[])
     provider: useApp.getState().settings.ai.provider,
     model,
     changes,
-    undone: false
+    undone: false,
+    ...(costUsd !== undefined ? { costUsd } : {})
   }
   useEntities.getState().add('ai-history', run)
   return run

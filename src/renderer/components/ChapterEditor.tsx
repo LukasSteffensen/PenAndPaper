@@ -70,6 +70,7 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [words, setWords] = useState(chapter?.wordCount ?? 0)
   const [selectedWords, setSelectedWords] = useState(0)
+  const [text, setText] = useState(() => docToText(initial))
 
   const dirty = useRef(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -86,7 +87,9 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
       setSaveState('saving')
       await api().chapter.write(projectPath, { id: chapterId, doc })
       const current = useApp.getState().project?.meta.chapters.find((c) => c.id === chapterId)
-      const textHash = hashText(docToText(doc))
+      const plain = docToText(doc)
+      setText(plain)
+      const textHash = hashText(plain)
       if (current && (current.wordCount !== wordCount || current.textHash !== textHash))
         updateChapter(chapterId, { wordCount, textHash })
       else setSaveState('saved')
@@ -236,7 +239,7 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
         </div>
         <StatusBar chapterWords={words} selectedWords={selectedWords} chapterId={chapterId} />
       </div>
-      {notesOpen && chapter && <NotesPanel chapter={chapter} onClose={() => setNotesOpen(false)} />}
+      {notesOpen && chapter && <NotesPanel chapter={chapter} text={text} onClose={() => setNotesOpen(false)} />}
       {menu && (
         <ContextMenu
           state={menu}

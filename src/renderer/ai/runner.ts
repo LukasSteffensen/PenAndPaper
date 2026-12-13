@@ -4,6 +4,7 @@ import type { AiRun } from '../../shared/types'
 import { api } from '../api'
 import { setOnCloseProject, useApp } from '../store'
 import { applyAiResult, recordRun } from './apply'
+import { formatUsd, priceFor } from '../../shared/pricing'
 
 export type AiStatus =
   | { state: 'idle' }
@@ -14,12 +15,15 @@ export type AiStatus =
 interface AiState {
   status: AiStatus
   queue: string[]
+  /** What the AI reads cost since the app was opened (Claude only). */
+  sessionCostUsd: number
   setStatus(s: AiStatus): void
 }
 
 export const useAi = create<AiState>((set) => ({
   status: { state: 'idle' },
   queue: [],
+  sessionCostUsd: 0,
   setStatus: (status) => set({ status })
 }))
 
@@ -54,11 +58,12 @@ async function drain() {
       try {
         useAi.getState().setStatus({ state: 'reading', chapterId, chapterTitle: chapter.title, queued: rest.length })
         await app.flushAll() // the reader reads saved files, so save first
-        const { result, textHash, model } = await api().ai.readChapter(project.path, chapterId, app.settings.ai)
+        const { result, textHash, model, costUsd } = await api().ai.readChapter(project.path, chapterId, app.settings.ai)
         const changes = applyAiResult(chapterId, result)
         useApp.getState().updateChapter(chapterId, { aiReadHash: textHash, textHash })
         useApp.getState().updateMeta((m) => ({ ...m, aiPending: (m.aiPending ?? []).filter((id) => id !== chapterId) }))
-        const run = recordRun(chapterId, model, changes)
+        const run = recordRun(chapterId, model, changes, costUsd)
+        if (costUsd !== undefined) useAi.setState((s) => ({ sessionCostUsd: s.sessionCostUsd + costUsd }))
         useAi.getState().setStatus({ state: 'done', run })
       } catch (err) {
         useAi.getState().setStatus({ state: 'error', message: cleanError(err), chapterTitle: chapter.title })
@@ -141,17 +146,11 @@ export function chapterAiState(c: { aiReadHash?: string; textHash?: string }, pr
 
 // ---------- Cost estimate ----------
 
-const PRICES: Record<string, [number, number]> = {
-  'claude-opus-5-5': [4, 20],
-  'claude-sonnet-5-5': [2, 10],
-  'claude-haiku-5-5': [0.1, 0.5]
-}
-
 /** Very rough cost estimate in USD for reading the given chapters with Claude. */
 export function estimateCost(chapterIds: string[]): { requests: number; usd: number | null } {
   const { settings, project } = useApp.getState()
   if (settings.ai.provider !== 'claude' || !project) return { requests: chapterIds.length, usd: null }
-  const [inPrice, outPrice] = PRICES[settings.ai.claudeModel] ?? PRICES['claude-opus-5-5']
+  const [inPrice, outPrice] = priceFor(settings.ai.claudeModel)
   let usd = 0
   for (const id of chapterIds) {
     const words = project.meta.chapters.find((c) => c.id === id)?.wordCount ?? 0
@@ -160,6 +159,13 @@ export function estimateCost(chapterIds: string[]): { requests: number; usd: num
     usd += (input * inPrice + output * outPrice) / 1_000_000
   }
   return { requests: chapterIds.length, usd }
+}
+
+/** "about $0.03" for the given chapters, or null when the reader runs locally (no cost) or is off. */
+export function estimateLabel(chapterIds: string[]): string | null {
+  const { usd } = estimateCost(chapterIds)
+  if (usd === null) return null
+  return usd < 0.01 ? 'under $0.01' : `about ${formatUsd(usd)}`
 }
 
 export function cancelAutoReads() {

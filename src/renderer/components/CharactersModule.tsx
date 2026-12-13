@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Character, FieldSource } from '../../shared/types'
 import { newCharacter, useEntities } from '../entities'
 import { useApp } from '../store'
@@ -7,8 +7,17 @@ import { Icon } from './Icons'
 export function CharactersModule() {
   const characters = useEntities((s) => s.characters)
   const { add } = useEntities.getState()
-  const [selectedId, setSelectedId] = useState<string | null>(characters[0]?.id ?? null)
+  const focusId = useApp((s) => s.focusCharacterId)
+  const [selectedId, setSelectedId] = useState<string | null>(focusId ?? characters[0]?.id ?? null)
   const [query, setQuery] = useState('')
+
+  // Opened from a link elsewhere (e.g. the editor sidebar): show that character.
+  useEffect(() => {
+    if (!focusId) return
+    setSelectedId(focusId)
+    setQuery('')
+    useApp.setState({ focusCharacterId: null })
+  }, [focusId])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -104,7 +113,7 @@ function CharacterSheet({ character: c, onDeleted }: { character: Character; onD
   const [newItem, setNewItem] = useState('')
   const [newAlias, setNewAlias] = useState('')
 
-  const field = (key: 'role' | 'location' | 'currentGoal', label: string, placeholder: string) => (
+  const field = (key: 'role' | 'location', label: string, placeholder: string) => (
     <label className="field">
       <span className="field-head">
         {label} <SourceTag source={c.fieldSources[key]} />
@@ -118,7 +127,7 @@ function CharacterSheet({ character: c, onDeleted }: { character: Character; onD
     </label>
   )
 
-  const area = (key: 'generalInfo' | 'notes', label: string, placeholder: string, rows: number) => (
+  const area = (key: 'generalInfo' | 'currentGoal' | 'goalProgress' | 'notes', label: string, placeholder: string, rows: number) => (
     <label className="field">
       <span className="field-head">
         {label} <SourceTag source={c.fieldSources[key]} />
@@ -185,7 +194,8 @@ function CharacterSheet({ character: c, onDeleted }: { character: Character; onD
         </div>
 
         {field('location', 'Location', 'Where are they now?')}
-        {field('currentGoal', 'Current goal', 'What do they want right now?')}
+        {area('currentGoal', 'Current goal', 'What do they want right now?', 3)}
+        {area('goalProgress', 'Goal progress', 'Steps taken, setbacks, goals reached or given up…', 4)}
         {area('notes', 'Notes', 'Anything else…', 4)}
         <datalist id="place-names">
           {places.map((p) => (

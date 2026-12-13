@@ -1,3 +1,4 @@
+import type { TokenUsage } from './pricing'
 // Types shared between the Electron main process and the renderer.
 
 /** A TipTap / ProseMirror JSON document. */
@@ -164,6 +165,8 @@ export interface Character extends EntityBase {
   equipment: string[]
   location: string
   currentGoal: string
+  /** How far they have come toward their goal: steps taken, setbacks, whether it was reached. */
+  goalProgress: string
   notes: string
 }
 
@@ -221,6 +224,7 @@ export interface AiReadResult {
     equipment: string[] | null
     location: string | null
     currentGoal: string | null
+    goalProgress: string | null
   }[]
   lore: { id: string | null; title: string; category: LoreCategory; content: string | null; tags: string[] | null }[]
   places: { id: string | null; name: string; description: string | null }[]
@@ -232,6 +236,10 @@ export interface AiReadResponse {
   /** Hash of the chapter text that was read (see shared/hash.ts). */
   textHash: string
   model: string
+  /** Token counts reported by Claude (not available for Ollama). */
+  usage?: TokenUsage
+  /** What this read cost in USD, from `usage`. */
+  costUsd?: number
 }
 
 export interface AiChange {
@@ -254,6 +262,8 @@ export interface AiRun extends EntityBase {
   model: string
   changes: AiChange[]
   undone: boolean
+  /** What the read cost in USD (Claude only; missing for older runs). */
+  costUsd?: number
 }
 
 /** Entity kinds, each stored as one JSON file per item in a folder of the same name. */

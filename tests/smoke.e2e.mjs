@@ -171,8 +171,9 @@ try {
         chapterSummary: 'Mira sets out and meets a dragon.',
         characters: [
           { id: null, name: 'Mira Dragn', aliases: null, role: null, generalInfo: null,
-            equipment: ['Silver sword', 'Old map'], location: null, currentGoal: 'Reach the Ember Order' },
-          { id: null, name: 'Fyrlocke', aliases: null, role: 'Dragon', generalInfo: 'A dragon.', equipment: null, location: null, currentGoal: null }
+            equipment: ['Silver sword', 'Old map'], location: null, currentGoal: 'Reach the Ember Order',
+            goalProgress: 'Left home to look for the Ember Order.' },
+          { id: null, name: 'Fyrlocke', aliases: null, role: 'Dragon', generalInfo: 'A dragon.', equipment: null, location: null, currentGoal: null, goalProgress: null }
         ],
         lore: [{ id: null, title: 'The Ember Order', category: 'Faction', content: 'An order of knights.', tags: null }],
         places: [],
@@ -225,7 +226,21 @@ try {
   await win.getByTitle('Characters', { exact: true }).click()
   await win.locator('.chapter-row', { hasText: 'Mira Dragn' }).click()
   assert((await win.locator('.source-tag.ai').count()) >= 2, 'character sheet shows "Filled by AI" tags')
+  assert((await win.locator('.field', { hasText: 'Goal progress' }).locator('textarea').inputValue()) === 'Left home to look for the Ember Order.', 'AI filled goal progress')
+  assert((await win.locator('.field', { hasText: 'Current goal' }).locator('textarea').getAttribute('rows')) === '3', 'goal field is 3 lines tall')
   if (shots) await win.screenshot({ path: `${shots}/11-ai-character.png` })
+
+  // Editor sidebar lists the characters named in the chapter, and links to them.
+  await win.getByTitle('Manuscript').click()
+  await win.locator('.chapter-row').nth(0).click()
+  await win.getByTitle('Chapter summary and notes').click()
+  await win.locator('.chapter-character').first().waitFor()
+  const named = await win.locator('.chapter-character .cc-name').allTextContents()
+  assert(named.some((n) => n.startsWith('Fyrlocke')), `sidebar lists characters in this chapter: ${named.join(', ')}`)
+  if (shots) await win.screenshot({ path: `${shots}/12-chapter-characters.png` })
+  await win.locator('.chapter-character', { hasText: 'Fyrlocke' }).click()
+  await win.locator('.sheet-title').waitFor()
+  assert((await win.locator('.sheet-title').inputValue()) === 'Fyrlocke', 'clicking a character opens it on the Characters page')
 
   await win.getByTitle('AI reader', { exact: true }).click()
   await win.locator('.ai-run').first().getByRole('button', { name: 'Undo' }).click()

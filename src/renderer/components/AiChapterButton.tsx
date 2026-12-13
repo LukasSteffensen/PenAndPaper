@@ -1,5 +1,5 @@
 // "Read with AI" for one chapter, with its state: never read, changed since the last read, or up to date.
-import { chapterAiState, readChapters, useAi } from '../ai/runner'
+import { chapterAiState, estimateLabel, readChapters, useAi } from '../ai/runner'
 import { useApp } from '../store'
 import { Icon } from './Icons'
 
@@ -17,7 +17,11 @@ export function AiChapterButton({ chapterId, variant }: { chapterId: string; var
   if (!chapter || !providerOn) return null
   const state = chapterAiState(chapter, true) as keyof typeof TITLES
   const reading = (status.state === 'reading' && status.chapterId === chapterId) || queued
-  const title = reading ? 'The AI is reading this chapter…' : TITLES[state]
+  useApp((s) => s.settings.ai.claudeModel) // re-render when the model (and so the price) changes
+  const cost = estimateLabel([chapterId])
+  const title = reading
+    ? 'The AI is reading this chapter…'
+    : `${TITLES[state]}${cost ? `\nEstimated cost: ${cost}.` : ''}`
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (!reading) readChapters([chapterId])
@@ -33,6 +37,7 @@ export function AiChapterButton({ chapterId, variant }: { chapterId: string; var
     return (
       <button className={`link ai-link ${state}`} title={title} onClick={onClick} disabled={reading}>
         {reading ? 'AI reading…' : state === 'current' ? 'AI up to date' : state === 'changed' ? 'Changed: read with AI' : 'Read with AI'}
+        {!reading && state !== 'current' && cost && <span className="ai-link-cost"> ({cost.replace('about ', '~')})</span>}
       </button>
     )
   return (
@@ -43,6 +48,7 @@ export function AiChapterButton({ chapterId, variant }: { chapterId: string; var
       onClick={onClick}
     >
       <Icon.ai /> <span className="ai-tool-label">{reading ? 'Reading…' : 'Read with AI'}</span>
+      {!reading && cost && <span className="ai-tool-cost">{cost.replace('about ', '~')}</span>}
     </button>
   )
 }
