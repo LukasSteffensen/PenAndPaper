@@ -53,7 +53,7 @@ You can put a book folder in git, OneDrive or Dropbox for backup and sync.
 
 ## Development
 
-Requires Node.js 22.
+Requires Node.js 26 (the version CI uses; 22 or newer works).
 
 ```bash
 npm install
