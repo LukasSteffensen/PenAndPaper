@@ -18,6 +18,11 @@ const api: PenApi = {
     write: (p, file) => ipcRenderer.invoke('chapter:write', p, file),
     remove: (p, id) => ipcRenderer.invoke('chapter:remove', p, id)
   },
+  entities: {
+    list: (p, kind) => ipcRenderer.invoke('entities:list', p, kind),
+    write: (p, kind, entity) => ipcRenderer.invoke('entities:write', p, kind, entity),
+    remove: (p, kind, id) => ipcRenderer.invoke('entities:remove', p, kind, id)
+  },
   dictionary: {
     load: (lang) => ipcRenderer.invoke('dictionary:load', lang)
   },

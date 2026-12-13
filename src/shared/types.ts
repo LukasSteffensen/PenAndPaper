@@ -30,7 +30,8 @@ export type SpellLanguage = 'en-US' | 'en-GB' | 'de-DE' | 'da-DK'
  * Folder layout:
  *   pen-and-paper.json   this file
  *   chapters/<id>.json   chapter content (TipTap JSON)
- *   characters/, lore/, maps/   reserved for upcoming modules
+ *   characters/<id>.json  one file per character
+ *   lore/, maps/   reserved for upcoming modules
  */
 export interface ProjectMeta {
   formatVersion: 1
@@ -106,6 +107,39 @@ export interface ExportFile {
   filters: { name: string; extensions: string[] }[]
 }
 
+// ---------- World entities (characters, and later lore, plan, places) ----------
+
+/** Who last changed a field, and from which chapter. Lets the AI reader (later) show where info came from. */
+export interface FieldSource {
+  by: 'user' | 'ai'
+  chapterId?: string
+  at: string
+}
+
+export interface EntityBase {
+  id: string
+  createdAt: string
+  updatedAt: string
+  fieldSources: Record<string, FieldSource>
+}
+
+export interface Character extends EntityBase {
+  name: string
+  aliases: string[]
+  role: string
+  generalInfo: string
+  equipment: string[]
+  location: string
+  currentGoal: string
+  notes: string
+}
+
+/** Entity kinds, each stored as one JSON file per item in a folder of the same name. */
+export interface EntityKinds {
+  characters: Character
+}
+export type EntityKind = keyof EntityKinds
+
 /** The API exposed to the renderer through the preload script (window.api). */
 export interface PenApi {
   settings: {
@@ -123,6 +157,11 @@ export interface PenApi {
     read(projectPath: string, id: string): Promise<ChapterFile | null>
     write(projectPath: string, file: ChapterFile): Promise<void>
     remove(projectPath: string, id: string): Promise<void>
+  }
+  entities: {
+    list<K extends EntityKind>(projectPath: string, kind: K): Promise<EntityKinds[K][]>
+    write<K extends EntityKind>(projectPath: string, kind: K, entity: EntityKinds[K]): Promise<void>
+    remove(projectPath: string, kind: EntityKind, id: string): Promise<void>
   }
   dictionary: {
     load(lang: SpellLanguage): Promise<{ aff: string; dic: string }>

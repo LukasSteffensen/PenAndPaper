@@ -21,6 +21,8 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 - **Find and replace** (Ctrl+F / Ctrl+H), **focus mode** (F11), word counts per chapter, book and session,
   a word goal, chapter status (idea/draft/revised/final), synopsis and notes per chapter.
 - **Chapter overview** board with cards per chapter.
+- **Characters:** a sheet per character with aliases, role, general information, what they are currently
+  equipped with, location, current goal and notes. Character names are never flagged as misspelled.
 - **Autosave** (and Ctrl+S), atomic file writes, deleted chapters go to `chapters/.trash`.
 - **Export** to Markdown, HTML (opens in Word) or plain text.
 - Light, sepia and dark themes; adjustable font, size and page width.
@@ -29,7 +31,7 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 
 1. Writing area ✅
 2. Private repo and Windows installer ✅
-3. Characters: general info, currently equipped with, location, current goal
+3. Characters: general info, currently equipped with, location, current goal ✅
 4. Chapter summaries
 5. Planning: story outline
 6. Lore wiki
@@ -46,7 +48,8 @@ My Book/
   pen-and-paper.json     title, author, language, chapter order and metadata, book dictionary
   chapters/<id>.json     chapter text (TipTap/ProseMirror JSON)
   chapters/.trash/       deleted chapters
-  characters/ lore/ maps/  reserved for upcoming modules
+  characters/<id>.json   one file per character (deleted ones go to characters/.trash)
+  lore/ maps/            reserved for upcoming modules
 ```
 
 You can put a book folder in git, OneDrive or Dropbox for backup and sync.

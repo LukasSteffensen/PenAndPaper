@@ -94,6 +94,28 @@ try {
   assert(meta2.chapters[1].wordCount === 5, `second chapter word count (${meta2.chapters[1].wordCount})`)
   assert(readdirSync(path.join(bookDir, 'chapters')).filter((f) => f.endsWith('.json')).length === 2, 'two chapter files')
 
+  // Characters.
+  await win.getByTitle('Characters', { exact: true }).click()
+  await win.getByRole('button', { name: 'Add your first character' }).click()
+  await win.getByPlaceholder('Name', { exact: true }).fill('Mira Dragn')
+  await win.getByPlaceholder('Protagonist, mentor, rival…').fill('Protagonist')
+  await win.getByPlaceholder('Add an item, press Enter').fill('Silver sword')
+  await win.keyboard.press('Enter')
+  await win.getByPlaceholder('Where are they now?').fill('The Ashen Keep')
+  await win.getByPlaceholder('What do they want right now?').fill('Find her brother')
+  if (shots) await win.screenshot({ path: `${shots}/6-characters.png` })
+  await win.waitForTimeout(1200)
+  const charDir = path.join(bookDir, 'characters')
+  const charFiles = readdirSync(charDir).filter((f) => f.endsWith('.json'))
+  assert(charFiles.length === 1, 'character saved as its own file')
+  const ch = JSON.parse(readFileSync(path.join(charDir, charFiles[0]), 'utf8'))
+  assert(ch.name === 'Mira Dragn' && ch.equipment[0] === 'Silver sword' && ch.location === 'The Ashen Keep', 'character fields saved')
+  await win.getByTitle('Manuscript').click()
+  await win.locator('.chapter-row').nth(0).click()
+  await win.waitForTimeout(800)
+  const bad3 = await win.locator('.spell-error').allTextContents()
+  assert(!bad3.includes('dragn'.replace('d', 'D')) && !bad3.includes('Dragn'), `character names not flagged: ${bad3.join(', ')}`)
+
   // Settings + dark theme.
   await win.getByTitle('Settings').click()
   await win.locator('.modal select').filter({ hasText: 'Light' }).selectOption('dark')

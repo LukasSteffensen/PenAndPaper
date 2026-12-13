@@ -2,7 +2,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { ChapterFile, OpenedProject, ProjectMeta } from '../src/shared/types'
+import type { ChapterFile, EntityKind, OpenedProject, ProjectMeta } from '../src/shared/types'
 
 export const PROJECT_FILE = 'pen-and-paper.json'
 const CHAPTER_DIR = 'chapters'
@@ -145,6 +145,55 @@ export async function removeChapter(projectPath: string, id: string): Promise<vo
   const src = chapterPath(projectPath, id)
   if (!(await exists(src))) return
   const trash = path.join(projectPath, CHAPTER_DIR, '.trash')
+  await fs.mkdir(trash, { recursive: true })
+  await fs.rename(src, path.join(trash, `${id}.${Date.now()}.json`))
+}
+
+// ---------- Entities: one JSON file per item in <project>/<kind>/ ----------
+
+const ENTITY_KINDS: EntityKind[] = ['characters']
+
+function entityDir(projectPath: string, kind: EntityKind): string {
+  if (!ENTITY_KINDS.includes(kind)) throw new Error(`Unknown entity kind: ${kind}`)
+  return path.join(projectPath, kind)
+}
+
+function entityPath(projectPath: string, kind: EntityKind, id: string): string {
+  if (!ID_PATTERN.test(id)) throw new Error(`Invalid id: ${id}`)
+  return path.join(entityDir(projectPath, kind), `${id}.json`)
+}
+
+export async function listEntities(projectPath: string, kind: EntityKind): Promise<unknown[]> {
+  const dir = entityDir(projectPath, kind)
+  let files: string[]
+  try {
+    files = await fs.readdir(dir)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+  const out: unknown[] = []
+  for (const f of files) {
+    if (!f.endsWith('.json')) continue
+    try {
+      out.push(JSON.parse(await fs.readFile(path.join(dir, f), 'utf8')))
+    } catch (err) {
+      console.error(`Skipping unreadable ${kind} file ${f}:`, err)
+    }
+  }
+  return out
+}
+
+export async function writeEntity(projectPath: string, kind: EntityKind, entity: { id: string }): Promise<void> {
+  await fs.mkdir(entityDir(projectPath, kind), { recursive: true })
+  await writeFileAtomic(entityPath(projectPath, kind, entity.id), JSON.stringify(entity, null, 2) + '\n')
+}
+
+/** Deleted items are moved to <kind>/.trash. */
+export async function removeEntity(projectPath: string, kind: EntityKind, id: string): Promise<void> {
+  const src = entityPath(projectPath, kind, id)
+  if (!(await exists(src))) return
+  const trash = path.join(entityDir(projectPath, kind), '.trash')
   await fs.mkdir(trash, { recursive: true })
   await fs.rename(src, path.join(trash, `${id}.${Date.now()}.json`))
 }

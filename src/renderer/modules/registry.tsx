@@ -1,10 +1,11 @@
-// The app is organised as modules shown in the left rail. Writing (Manuscript + Overview) ships first;
-// Characters, Storyline, Map and Lore are placeholders that plug in here as they get built.
+// The app is organised as modules shown in the left rail. Modules marked comingSoon are placeholders
+// that get replaced here as they are built.
 import type { FC } from 'react'
 import { Icon } from '../components/Icons'
 import { ManuscriptModule } from '../components/ManuscriptModule'
 import { OverviewModule } from '../components/OverviewModule'
 import { ComingSoon } from '../components/ComingSoon'
+import { CharactersModule } from '../components/CharactersModule'
 
 export type ModuleId = 'manuscript' | 'overview' | 'characters' | 'storyline' | 'map' | 'lore'
 
@@ -21,13 +22,7 @@ const soon = (title: string, text: string): FC => () => <ComingSoon title={title
 export const MODULES: AppModule[] = [
   { id: 'manuscript', label: 'Manuscript', icon: Icon.manuscript, component: ManuscriptModule },
   { id: 'overview', label: 'Chapter overview', icon: Icon.overview, component: OverviewModule },
-  {
-    id: 'characters',
-    label: 'Characters',
-    icon: Icon.characters,
-    comingSoon: true,
-    component: soon('Characters', 'Character sheets, relationships and appearances per chapter are coming in a later version.')
-  },
+  { id: 'characters', label: 'Characters', icon: Icon.characters, component: CharactersModule },
   {
     id: 'storyline',
     label: 'Storyline',

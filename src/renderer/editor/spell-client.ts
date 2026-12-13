@@ -63,7 +63,8 @@ class SpellClient {
 
   /** Returns the cached verdict for a word: true = correct, false = misspelled, undefined = unknown yet. */
   peek(word: string): boolean | undefined {
-    if (this.ignored.has(word)) return true
+    if (this.ignored.has(word) || this.names.has(word)) return true
+    if (word.endsWith("'s") && this.names.has(word.slice(0, -2))) return true
     return this.cache.get(word)
   }
 
@@ -93,6 +94,17 @@ class SpellClient {
   async removeWords(words: string[]): Promise<void> {
     await this.send({ type: 'remove', words })
     for (const w of words) this.cache.delete(w)
+    this.emit()
+  }
+
+  /** Names from the Characters section: treated as correct without being added to the dictionary file. */
+  private names = new Set<string>()
+
+  setKnownNames(words: string[]) {
+    const next = new Set(words.map((w) => w.replace(/’/g, "'").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')))
+    const same = next.size === this.names.size && [...next].every((w) => this.names.has(w))
+    if (same) return
+    this.names = next
     this.emit()
   }
 

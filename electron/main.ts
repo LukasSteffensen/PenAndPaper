@@ -6,6 +6,9 @@ import {
   openProject,
   readChapter,
   removeChapter,
+  listEntities,
+  writeEntity,
+  removeEntity,
   saveMeta,
   writeChapter,
   writeFileAtomic,
@@ -15,6 +18,7 @@ import {
   DEFAULT_SETTINGS,
   type AppSettings,
   type ChapterFile,
+  type EntityKind,
   type ExportFile,
   type GrammarResult,
   type ProjectMeta,
@@ -148,6 +152,10 @@ function registerIpc() {
   ipcMain.handle('chapter:read', (_e, p: string, id: string) => readChapter(p, id))
   ipcMain.handle('chapter:write', (_e, p: string, file: ChapterFile) => writeChapter(p, file))
   ipcMain.handle('chapter:remove', (_e, p: string, id: string) => removeChapter(p, id))
+
+  ipcMain.handle('entities:list', (_e, p: string, kind: EntityKind) => listEntities(p, kind))
+  ipcMain.handle('entities:write', (_e, p: string, kind: EntityKind, entity: { id: string }) => writeEntity(p, kind, entity))
+  ipcMain.handle('entities:remove', (_e, p: string, kind: EntityKind, id: string) => removeEntity(p, kind, id))
 
   ipcMain.handle('dictionary:load', async (_e, lang: SpellLanguage) => {
     const dir = dictionaryDir(lang)
