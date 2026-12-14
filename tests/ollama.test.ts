@@ -5,6 +5,7 @@ import {
   OLLAMA_ANSWER_RESERVE,
   fitsOllamaContext,
   normalizeOllamaContext,
+  pickOllamaContext,
   smallestFittingContext
 } from '../src/shared/ollama'
 import { DEFAULT_SETTINGS } from '../src/shared/types'
@@ -30,5 +31,12 @@ describe('Ollama context size', () => {
     expect(smallestFittingContext(1000)).toBe(8192)
     expect(smallestFittingContext(40_000)).toBe(32768)
     expect(smallestFittingContext(10_000_000)).toBeNull()
+  })
+  it('uses the smallest size a chapter fits in, up to the limit', () => {
+    expect(pickOllamaContext(1000, 32768)).toBe(8192)
+    expect(pickOllamaContext(20_000, 32768)).toBe(16384)
+    expect(pickOllamaContext(40_000, 32768)).toBe(32768)
+    expect(pickOllamaContext(40_000, 16384)).toBeNull()
+    expect(pickOllamaContext(45_000, 20000)).toBe(20000)
   })
 })

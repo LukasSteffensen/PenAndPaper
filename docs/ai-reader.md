@@ -133,15 +133,16 @@ case-insensitive), and its long text fields (`generalInfo`, `goalProgress`, lore
 | --- | --- | --- |
 | Where | `readWithClaude` | `readWithOllama` |
 | Transport | `@anthropic-ai/sdk`, `client.messages.parse` | `net.fetch` POST `<url>/api/chat` |
-| Structured output | `output_config.format: zodOutputFormat(AiReadSchema)`, effort `medium`, `max_tokens` 16000 | `format: z.toJSONSchema(AiReadSchema)`, temperature 0, `num_ctx` from `ai.ollamaContext` (default 32768) |
+| Structured output | `output_config.format: zodOutputFormat(AiReadSchema)`, effort `medium`, `max_tokens` 16000 | `format: z.toJSONSchema(AiReadSchema)`, temperature 0, `num_ctx` picked per chapter, up to `ai.ollamaContext` (default 32768) |
 | Key | `safeStorage`-encrypted file in userData (env `PEN_TEST_CLAUDE_KEY` in tests) | none |
 | Cost | From reported usage via `usageCost()` | free |
 
-**Ollama context size** (`src/shared/ollama.ts`): the user picks 8k, 16k, 32k or 64k in Settings
-(`normalizeOllamaContext` gives old settings the 32k default). Ollama silently cuts the *start* of a prompt
-that is longer than `num_ctx`, which would drop the system prompt and its hard rules. So before sending,
-`readWithOllama` estimates the prompt (about 3 characters per token, plus 4096 tokens for the answer) and
-refuses with a message naming the smallest size that fits.
+**Ollama context size** (`src/shared/ollama.ts`): the user picks the *largest* size their PC handles (8k, 16k,
+32k or 64k; `normalizeOllamaContext` gives old settings the 32k default). Each read uses the smallest offered
+size the prompt fits in, up to that limit (`pickOllamaContext`), so short chapters stay fast. The prompt is
+estimated at about 3 characters per token, plus 4096 tokens for the answer. Ollama silently cuts the *start*
+of a prompt that is longer than `num_ctx`, which would drop the system prompt and its hard rules, so a chapter
+that doesn't fit within the limit is refused with a message naming the size it needs.
 
 Errors are translated into sentences a writer can act on (key rejected, rate limited, can't reach,
 answer cut off, unreadable answer). `stop_reason: 'refusal'` and `'max_tokens'` are handled explicitly.

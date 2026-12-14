@@ -32,8 +32,8 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
   Each place lists the characters whose location mentions it.
 - **AI reader:** reads your chapters and fills in characters (info, equipment, location, goal), lore, places,
   plan beats and chapter summaries. Use Claude with your own API key (stored encrypted on your PC), or a
-  local model through [Ollama](https://ollama.com) so nothing leaves your PC. For Ollama you can pick the
-  context size (8k to 64k) to match your GPU: smaller is faster, larger fits longer chapters.
+  local model through [Ollama](https://ollama.com) so nothing leaves your PC. For Ollama you set the largest
+  context size your GPU handles (8k to 64k); each chapter uses the smallest size it fits in, so short ones stay fast.
   - **Manual by default:** press **Read with AI** in the editor toolbar, on a chapter in the list, or on its
     overview card. Each chapter shows whether its AI notes are up to date or the text changed since.
   - **Optional end-of-session mode** (Settings): after 10 minutes without writing, or the next time you open
@@ -66,7 +66,7 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 8. AI reader that keeps sections 3 to 7 up to date from the manuscript ✅
 9. Visual goal progress: Goals tab per character and a book-wide goals timeline ✅
 10. Book page layout with page breaks ✅
-11. Ollama context size setting for smaller GPUs ✅
+11. Ollama context size that adapts to each chapter, for smaller GPUs ✅
 
 **AI rule:** the AI only *reads* the manuscript. It never writes, rewrites or suggests changes to the book text.
 This is enforced in code:

@@ -83,7 +83,10 @@ export interface AiSettings {
   claudeModel: string
   ollamaUrl: string
   ollamaModel: string
-  /** Ollama context size in tokens (num_ctx). Smaller runs faster and fits on smaller GPUs. */
+  /**
+   * Largest Ollama context size in tokens (num_ctx). Each read uses the smallest size the chapter fits in, up to
+   * this. Smaller runs faster and fits on smaller GPUs.
+   */
   ollamaContext: number
 }
 

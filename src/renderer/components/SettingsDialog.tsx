@@ -17,10 +17,10 @@ export const LANGUAGES: { id: SpellLanguage; label: string }[] = [
 
 const PUBLIC_LT = 'https://api.languagetool.org'
 const CONTEXT_LABELS: Record<number, string> = {
-  8192: '8k: fastest, short chapters only (up to about 1,500 words)',
-  16384: '16k: good for 8 GB GPUs (up to about 5,000 words)',
-  32768: '32k: long chapters, needs more memory (up to about 12,000 words)',
-  65536: '64k: up to about 28,000 words, slow without a big GPU'
+  8192: '8k: chapters up to about 1,500 words',
+  16384: '16k: chapters up to about 5,000 words',
+  32768: '32k: chapters up to about 12,000 words (fine on 8 GB GPUs, slower for long ones)',
+  65536: '64k: chapters up to about 28,000 words (needs a big GPU)'
 }
 const LOCAL_LT = 'http://localhost:8081'
 
@@ -286,7 +286,7 @@ function AiSettingsSection() {
             <input value={ai.ollamaModel} onChange={(e) => setAi({ ollamaModel: e.target.value.trim() })} />
           </label>
           <label className="field">
-            <span>Context size</span>
+            <span>Largest context size</span>
             <select
               value={normalizeOllamaContext(ai.ollamaContext)}
               onChange={(e) => setAi({ ollamaContext: Number(e.target.value) })}
@@ -299,8 +299,8 @@ function AiSettingsSection() {
             </select>
           </label>
           <p className="hint">
-            How much text the model reads at once. Smaller is faster and fits on a GPU with less memory (8 GB: try
-            16k). If a chapter is too long for it, you'll be told which size to choose.
+            How much text the model may read at once. Each chapter uses the smallest size it fits in, so short
+            chapters stay fast and only long ones use more memory. If a chapter needs more than this, you'll be told.
           </p>
           <p className="hint">
             Install Ollama from ollama.com, then run for example <code>ollama pull qwen2.5:14b</code>. Bigger models give
