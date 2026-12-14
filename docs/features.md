@@ -1,0 +1,174 @@
+# How the features work
+
+One section per feature: what it does for the writer, where the code is, and the details that matter when
+changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai-reader.md).
+
+## Welcome screen and books
+
+`components/Welcome.tsx`, `electron/project-store.ts`
+
+- **Create**: `project.create(title, author)` asks for a parent folder, then `createProject()` makes
+  `<parent>/<sanitized title>/` (adds ` (2)`, ` (3)` if taken), the section folders, `pen-and-paper.json`
+  and one empty first chapter.
+- **Open**: pick the `pen-and-paper.json` file (anything else is rejected) or click a recent book.
+  `openProject()` accepts either the folder or the file, and runs `normalizeMeta()` so older or hand-edited
+  files load.
+- **Recent books**: `settings.recentProjects` (last 10). A recent entry that fails to open is removed.
+- **Close book**: rail button → `useApp.closeProject()` (flush, cancel AI reads, back to Welcome).
+
+## Workspace and modules
+
+`components/Workspace.tsx`, `modules/registry.tsx`
+
+- The left rail lists `MODULES`: Manuscript, Chapter overview, Characters, Plan, Map, Lore, AI reader,
+  then Export, Settings, Close book and the save dot.
+- `useApp.module` is the active page. Each page renders inside its own `ErrorBoundary` keyed by module.
+- Global shortcuts (in `Workspace`): F11 or Ctrl+Shift+F focus mode, Esc leaves it, Ctrl+S flushes all.
+- Other pages can navigate with `setModule(id)`, `selectChapter(id)` (opens the Manuscript) or
+  `openCharacter(id)` (opens Characters with that character selected via `focusCharacterId`).
+
+## Manuscript: chapter list
+
+`components/ChapterList.tsx`, `ManuscriptModule.tsx`
+
+- Click to open, double-click to rename, drag the grip to reorder (`@dnd-kit/sortable` → `moveChapter`).
+- Each row shows number, title (summary as tooltip), the AI state button, status dot and word count.
+- Delete asks for confirmation, flushes, removes the chapter from the meta and moves its file to
+  `chapters/.trash/<id>.<time>.json`.
+- `ManuscriptModule` mounts `ChapterEditor` keyed by `chapterId:language`, so switching chapter or book
+  language gives a fresh editor (and a fresh undo history).
+
+## Manuscript: the editor
+
+`components/ChapterEditor.tsx`, `Toolbar.tsx`, `StatusBar.tsx`, `NotesPanel.tsx`, `ContextMenu.tsx`
+
+- `ChapterEditor` reads `chapters/<id>.json` from disk, then mounts `LoadedEditor` with TipTap.
+- Extensions: StarterKit (headings 1–3, no links), TextAlign, Typography (smart quotes per language from
+  `QUOTES`, em dashes, ellipses), Placeholder, and our `Spellcheck`, `Grammar` and `Search` plugins.
+- **Saving**: `onUpdate` marks dirty and debounces `save()` by 800 ms. `save()` writes the doc, recomputes
+  plain text, `wordCount` and `textHash`, updates the meta only if they changed, then calls
+  `noteChapterSaved()` for the AI pending list. `save` is registered as a flusher and runs on unmount.
+- **Word counts**: `countWords` in `lib/text.ts` (letters/digits with inner apostrophes and hyphens count as
+  one word). Status bar: chapter (live), selection, book (live for the open chapter, saved for the rest),
+  "this session" (book total minus the total when the book was opened).
+- **Chapter details panel** (toolbar button): status, the characters mentioned in this chapter (counted with
+  `countMentions`, click to open their sheet), summary (with "Filled by AI" tag), notes. Editing the summary
+  by hand clears `summarySource`, which protects it from the AI from then on.
+- **Context menu**: right-click on a red underline → suggestions, *Add to book dictionary*, *Ignore for now*;
+  on a blue underline → LanguageTool replacements, *Ignore this rule*; always cut/copy/paste.
+- **Focus mode** (`useApp.focusMode`): hides the rail and chapter list, fades toolbar and status bar until
+  hovered, removes the page frame, and toggles OS fullscreen through IPC.
+- The chapter title above the page is editable; Enter or Arrow Down moves into the text.
+
+## Spelling
+
+`editor/spellcheck.ts`, `editor/spell-client.ts`, `editor/spell.worker.ts`, `editor/rank.ts`, `editor/textblocks.ts`
+
+- Hunspell dictionaries (en-US, en-GB, de-DE, da-DK) are loaded by the main process (`dictionary:load`) and
+  handed to a Web Worker running nspell, so checking never blocks typing.
+- `spellClient` (singleton) caches a verdict per word, batches unknown words to the worker, and emits a
+  change event when the dictionary loads or words are added.
+- The `Spellcheck` ProseMirror plugin collects words (`collectWords`: letters with inner apostrophes, skips
+  tokens next to digits, `@`, `_`, slashes, and single letters), checks them, and sets inline decorations
+  with class `spell-error`. It re-runs 350 ms after a doc change, 600 ms after a selection change, and never
+  flags the word the cursor is still at the end of.
+- Correct without being in the dictionary: the book's `customWords` (*Add to book dictionary*, saved in the
+  meta), words ignored this session, and every word of every character name and alias (`setKnownNames`,
+  including the `'s` possessive).
+- nspell returns suggestions roughly alphabetically; `rank.ts` re-orders them by edit distance (counting a
+  transposition as one edit), with bonuses for same letters, same first letter, same length and a single
+  dropped letter, and a penalty for adding capitals. The top 7 are shown.
+- Electron's own spellchecker is off (`spellcheck: false`) so behaviour is the same on every machine.
+
+## Grammar and style (optional)
+
+`editor/grammar.ts`, `grammar:check` in `electron/main.ts`
+
+- Off by default. Settings → Proofing: enable and choose a LanguageTool server (local `localhost:8081`
+  for privacy, or the public API).
+- `grammarClient` caches results **per paragraph text**, so only changed paragraphs are sent. Unchecked
+  paragraphs are joined in batches of at most 15,000 characters with at least 3.5 s between requests
+  (public server rate limit), and the matches are split back onto their paragraphs.
+- LanguageTool's spelling matches are dropped; Hunspell owns spelling (it knows custom words and names).
+- The request goes through the main process (CSP blocks it from the renderer). Errors become a status in
+  the status bar, never a crash.
+
+## Find and replace
+
+`editor/search.ts`, `components/FindBar.tsx`
+
+- Ctrl+F find, Ctrl+H replace, inside the open chapter only. Optional case sensitivity.
+- The `Search` plugin keeps `{term, matches, current}` in plugin state and decorates matches
+  (`search-match`, `search-current`). *Replace all* is one transaction (replacing from the end backwards so
+  positions stay valid), so one Ctrl+Z undoes it.
+
+## Chapter overview
+
+`components/OverviewModule.tsx`
+
+- A board of chapter cards: number, title, status, words, summary (editable), AI state.
+- Header: chapter count, total words, progress toward `wordTarget`, counts per status.
+- Search (title and summary) and filters (status, or "AI notes out of date").
+- Cards render 60 at a time and load more when a sentinel scrolls into view (`IntersectionObserver`), so
+  hundreds of chapters stay fast. Cards can be dragged to reorder.
+
+## Characters
+
+`components/CharactersModule.tsx`, `Character` in `shared/types.ts`
+
+- List and a sheet per character: name, aliases (chips), role, general information, equipment (chips),
+  location (suggests place names), current goal, goal progress, notes.
+- Every edit goes through `useEntities.update`, which stamps `fieldSources[field] = { by: 'user', at }`.
+  `SourceTag` shows "Filled by AI · from <chapter>" only when the last change came from the AI.
+- Names and aliases are fed to the spellchecker as known words.
+- Saved as `characters/<id>.json`; delete moves the file to `characters/.trash/`.
+
+## Plan (story outline)
+
+`components/PlanningModule.tsx`, `PlanSection` / `PlanBeat`
+
+- Columns are parts (acts), ordered by `order`. "Three acts" creates a starter outline.
+- Each part holds an ordered list of beats with title, description, status (`planned / written / cut`)
+  and linked chapters (click a linked chapter to open it).
+- Beats can be dragged within and between parts. Beats are stored inside their part's file
+  (`plan/<id>.json`), so moving a beat writes both parts.
+- The AI reader marks planned beats as written and links the chapter when it sees them happen.
+
+## Lore
+
+`components/LoreModule.tsx`, `LoreEntry`
+
+- A wiki of entries grouped by `LORE_CATEGORIES` (Place, Faction, History, Magic, Item, Creature, Culture,
+  Other) with tags, a text body, search (title, content, tags) and a category filter.
+- Saved as `lore/<id>.json`.
+
+## Map
+
+`components/MapModule.tsx`, `Place`, `map:*` IPC
+
+- Choose an image: main copies it to `maps/world.<ext>` (renaming any old one to `previous-<time>`) and
+  returns it as a data URL (CSP allows `img-src data:`). PNG, JPG, WebP, GIF.
+- Pins store `x` and `y` as 0..1 fractions of the image, so they survive a resized or replaced image.
+  `null` means "not on the map yet" (e.g. places the AI created); those are listed for placing.
+- Scroll zooms around the cursor (0.2×–8×), drag pans, drag a pin to move it, "Add place" then click.
+- Each place lists characters whose `location` contains the place name (case-insensitive substring).
+
+## Export
+
+`components/ExportDialog.tsx`, `lib/text.ts`
+
+- Choose chapters and a format: Markdown, HTML (opens in Word) or plain text.
+- Flushes first, reads each chapter file, renders with `bookToMarkdown / bookToHtml / bookToText`, and
+  main writes the file chosen in a save dialog. Text is escaped for the target format.
+
+## Settings
+
+`components/SettingsDialog.tsx`, `AppSettings` in `shared/types.ts`
+
+- **This book** (stored in the meta): title, author, language, word target, custom dictionary words.
+- **Appearance** (app settings): theme (light, sepia, dark via `data-theme`), editor font, size, page width.
+- **Proofing**: spelling on/off, grammar on/off and server URL.
+- **AI reader**: provider (off, Claude, Ollama), mode (manual or end of session), minimum changed words,
+  Claude model and key, Ollama URL and model.
+- App settings live in `<userData>/settings.json` and are merged over `DEFAULT_SETTINGS` on load (both in
+  main and in `useApp.init`), so new settings need only a default.
