@@ -13,6 +13,7 @@ import type {
   LoreEntry,
   Place
 } from '../../shared/types'
+import { mergeGoalUpdates } from '../../shared/goals'
 import { newCharacter, newLoreEntry, newPlace, useEntities } from '../entities'
 import { newId, useApp } from '../store'
 
@@ -71,8 +72,12 @@ export function applyAiResult(chapterId: string, result: AiReadResult): AiChange
       entities.add('characters', existing)
       changes.push({ kind: 'characters', id: existing.id, label: existing.name, field: 'created', before: null, after: existing.name, created: true })
     }
-    const { id: _id, name: _name, ...fields } = c
-    patch('characters', existing, existing.name, fields, created)
+    const { id: _id, name: _name, goals: goalUpdates, ...fields } = c
+    // Goals are merged step by step instead of replaced, so your own steps and statuses are never lost.
+    const goals = goalUpdates?.length
+      ? mergeGoalUpdates(existing.goals ?? [], goalUpdates, chapterId, (id) => chapterIndex(id), newId)
+      : undefined
+    patch('characters', existing, existing.name, { ...fields, goals: goals === existing.goals ? undefined : goals }, created)
   }
 
   // Lore

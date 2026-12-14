@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Character, FieldSource } from '../../shared/types'
 import { newCharacter, useEntities } from '../entities'
 import { useApp } from '../store'
+import { GoalsPanel } from './GoalsPanel'
+import { GoalsTimeline } from './GoalsTimeline'
 import { Icon } from './Icons'
+
+export type SheetTab = 'profile' | 'goals'
 
 export function CharactersModule() {
   const characters = useEntities((s) => s.characters)
@@ -10,11 +14,14 @@ export function CharactersModule() {
   const focusId = useApp((s) => s.focusCharacterId)
   const [selectedId, setSelectedId] = useState<string | null>(focusId ?? characters[0]?.id ?? null)
   const [query, setQuery] = useState('')
+  const [tab, setTab] = useState<SheetTab>('profile')
+  const [view, setView] = useState<'sheets' | 'timeline'>('sheets')
 
   // Opened from a link elsewhere (e.g. the editor sidebar): show that character.
   useEffect(() => {
     if (!focusId) return
     setSelectedId(focusId)
+    setView('sheets')
     setQuery('')
     useApp.setState({ focusCharacterId: null })
   }, [focusId])
@@ -34,12 +41,37 @@ export function CharactersModule() {
     setSelectedId(c.id)
   }
 
+  const viewSwitch = (
+    <div className="view-switch" role="tablist" aria-label="Characters view">
+      <button role="tab" aria-selected={view === 'sheets'} className={view === 'sheets' ? 'active' : ''} onClick={() => setView('sheets')}>
+        Sheets
+      </button>
+      <button role="tab" aria-selected={view === 'timeline'} className={view === 'timeline' ? 'active' : ''} onClick={() => setView('timeline')}>
+        Goals timeline
+      </button>
+    </div>
+  )
+
+  if (view === 'timeline') {
+    return (
+      <GoalsTimeline
+        header={viewSwitch}
+        onOpen={(id) => {
+          setSelectedId(id)
+          setTab('goals')
+          setView('sheets')
+        }}
+      />
+    )
+  }
+
   return (
     <div className="split-module">
       <aside className="sidebar">
         <header className="sidebar-head">
           <h1 className="book-title">Characters</h1>
           <p className="book-author">{characters.length} in this book</p>
+          {viewSwitch}
           <input
             className="sidebar-search"
             placeholder="Search names, aliases, roles…"
@@ -75,7 +107,7 @@ export function CharactersModule() {
         )}
       </aside>
       {selected ? (
-        <CharacterSheet key={selected.id} character={selected} onDeleted={() => setSelectedId(null)} />
+        <CharacterSheet key={selected.id} character={selected} tab={tab} onTab={setTab} onDeleted={() => setSelectedId(null)} />
       ) : (
         <div className="empty-editor">
           <p>Select a character, or add a new one.</p>
@@ -106,7 +138,8 @@ export function SourceTag({ source }: { source?: FieldSource }) {
   )
 }
 
-function CharacterSheet({ character: c, onDeleted }: { character: Character; onDeleted(): void }) {
+function CharacterSheet(props: { character: Character; tab: SheetTab; onTab(t: SheetTab): void; onDeleted(): void }) {
+  const { character: c, tab, onTab, onDeleted } = props
   const { update, remove } = useEntities.getState()
   const places = useEntities((s) => s.places)
   const set = (patch: Partial<Character>) => update('characters', c.id, patch)
@@ -162,41 +195,58 @@ function CharacterSheet({ character: c, onDeleted }: { character: Character; onD
           </button>
         </header>
 
-        <div className="field">
-          <span className="field-head">
-            Also known as <SourceTag source={c.fieldSources.aliases} />
-          </span>
-          <ChipList
-            items={c.aliases}
-            onRemove={(i) => set({ aliases: c.aliases.filter((_, j) => j !== i) })}
-            value={newAlias}
-            onValue={setNewAlias}
-            onAdd={(v) => set({ aliases: [...c.aliases, v] })}
-            placeholder="Add a nickname or title, press Enter"
-          />
+        <div className="sheet-tabs" role="tablist" aria-label="Character sheet">
+          <button role="tab" aria-selected={tab === 'profile'} className={tab === 'profile' ? 'active' : ''} onClick={() => onTab('profile')}>
+            Profile
+          </button>
+          <button role="tab" aria-selected={tab === 'goals'} className={tab === 'goals' ? 'active' : ''} onClick={() => onTab('goals')}>
+            Goals{c.goals?.length ? <span className="tab-count" aria-hidden="true">{c.goals.length}</span> : null}
+          </button>
         </div>
 
-        {field('role', 'Role', 'Protagonist, mentor, rival…')}
-        {area('generalInfo', 'General information', 'Appearance, background, personality, relationships…', 6)}
+        {tab === 'goals' ? (
+          <>
+            {area('currentGoal', 'Current goal', 'What do they want right now?', 3)}
+            {area('goalProgress', 'Goal progress in words', 'Steps taken, setbacks, goals reached or given up…', 3)}
+            <GoalsPanel character={c} />
+          </>
+        ) : (
+          <>
+            <div className="field">
+              <span className="field-head">
+                Also known as <SourceTag source={c.fieldSources.aliases} />
+              </span>
+              <ChipList
+                items={c.aliases}
+                onRemove={(i) => set({ aliases: c.aliases.filter((_, j) => j !== i) })}
+                value={newAlias}
+                onValue={setNewAlias}
+                onAdd={(v) => set({ aliases: [...c.aliases, v] })}
+                placeholder="Add a nickname or title, press Enter"
+              />
+            </div>
 
-        <div className="field">
-          <span className="field-head">
-            Currently equipped with <SourceTag source={c.fieldSources.equipment} />
-          </span>
-          <ChipList
-            items={c.equipment}
-            onRemove={(i) => set({ equipment: c.equipment.filter((_, j) => j !== i) })}
-            value={newItem}
-            onValue={setNewItem}
-            onAdd={(v) => set({ equipment: [...c.equipment, v] })}
-            placeholder="Add an item, press Enter"
-          />
-        </div>
+            {field('role', 'Role', 'Protagonist, mentor, rival…')}
+            {area('generalInfo', 'General information', 'Appearance, background, personality, relationships…', 6)}
 
-        {field('location', 'Location', 'Where are they now?')}
-        {area('currentGoal', 'Current goal', 'What do they want right now?', 3)}
-        {area('goalProgress', 'Goal progress', 'Steps taken, setbacks, goals reached or given up…', 4)}
-        {area('notes', 'Notes', 'Anything else…', 4)}
+            <div className="field">
+              <span className="field-head">
+                Currently equipped with <SourceTag source={c.fieldSources.equipment} />
+              </span>
+              <ChipList
+                items={c.equipment}
+                onRemove={(i) => set({ equipment: c.equipment.filter((_, j) => j !== i) })}
+                value={newItem}
+                onValue={setNewItem}
+                onAdd={(v) => set({ equipment: [...c.equipment, v] })}
+                placeholder="Add an item, press Enter"
+              />
+            </div>
+
+            {field('location', 'Location', 'Where are they now?')}
+            {area('notes', 'Notes', 'Anything else…', 4)}
+          </>
+        )}
         <datalist id="place-names">
           {places.map((p) => (
             <option key={p.id} value={p.name} />

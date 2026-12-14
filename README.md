@@ -44,6 +44,11 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
     can be undone.
 - **Characters:** a sheet per character with aliases, role, general information, what they are currently
   equipped with, location, current goal and notes. Character names are never flagged as misspelled.
+- **Goal progress, drawn:** each character's Goals tab lists their goals with steps tied to chapters
+  (progress, setback, turning point) and a status (active, reached, given up). A track rises with progress
+  and drops with setbacks across the chapters. The **Goals timeline** shows every character's goals side by
+  side, chapters as columns. The AI reader can add steps from the chapters it reads; it never removes yours
+  or changes a status you set.
 - **Autosave** (and Ctrl+S), atomic file writes, deleted chapters go to `chapters/.trash`.
 - **Export** to Markdown, HTML (opens in Word) or plain text.
 - Light, sepia and dark themes; adjustable font, page size, margins, text size, line spacing and zoom.
@@ -58,7 +63,8 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 6. Lore wiki ✅
 7. World map with pinned places ✅
 8. AI reader that keeps sections 3 to 7 up to date from the manuscript ✅
-9. Book page layout with page breaks ✅
+9. Visual goal progress: Goals tab per character and a book-wide goals timeline ✅
+10. Book page layout with page breaks ✅
 
 **AI rule:** the AI only *reads* the manuscript. It never writes, rewrites or suggests changes to the book text.
 This is enforced in code:
@@ -68,6 +74,7 @@ This is enforced in code:
 - The end-to-end test checks the chapter file is byte-for-byte unchanged after an AI read.
 - The AI never overwrites a chapter summary you wrote yourself, and a read of an earlier chapter never
   overwrites a character's current location, equipment or goal set from a later chapter.
+- Goal steps are merged, not replaced: the AI never removes your steps or changes a goal status you set.
 
 ## Book folder format
 

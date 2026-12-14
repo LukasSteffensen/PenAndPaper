@@ -108,14 +108,32 @@ try {
   await win.getByPlaceholder('Add an item, press Enter').fill('Silver sword')
   await win.keyboard.press('Enter')
   await win.getByPlaceholder('Where are they now?').fill('The Ashen Keep')
-  await win.getByPlaceholder('What do they want right now?').fill('Find her brother')
   if (shots) await win.screenshot({ path: `${shots}/6-characters.png` })
+  // Goals tab: a goal with a step drawn on its progress track.
+  await win.getByRole('tab', { name: 'Goals', exact: true }).click()
+  await win.getByPlaceholder('What do they want right now?').fill('Find her brother')
+  await win.getByRole('button', { name: 'Start tracking “Find her brother”' }).click()
+  await win.getByRole('button', { name: 'Add step' }).click()
+  await win.getByPlaceholder('What happened?').fill('Hears he is alive.')
+  await win.getByTitle('Goal status').selectOption('reached')
+  assert((await win.locator('.goal-track .goal-marker.progress').count()) === 1, 'goal track draws the step')
+  assert((await win.locator('.goal-track .goal-end.reached').count()) === 1, 'goal track marks the goal as reached')
+  if (shots) await win.screenshot({ path: `${shots}/6b-character-goals.png` })
   await win.waitForTimeout(1200)
   const charDir = path.join(bookDir, 'characters')
   const charFiles = readdirSync(charDir).filter((f) => f.endsWith('.json'))
   assert(charFiles.length === 1, 'character saved as its own file')
   const ch = JSON.parse(readFileSync(path.join(charDir, charFiles[0]), 'utf8'))
   assert(ch.name === 'Mira Dragn' && ch.equipment[0] === 'Silver sword' && ch.location === 'The Ashen Keep', 'character fields saved')
+  assert(ch.goals.length === 1 && ch.goals[0].title === 'Find her brother' && ch.goals[0].status === 'reached', 'goal saved')
+  assert(ch.goals[0].steps[0].text === 'Hears he is alive.' && ch.goals[0].steps[0].chapterId === meta2.chapters[0].id, 'goal step saved with its chapter')
+  // Book-wide goals timeline.
+  await win.getByRole('tab', { name: 'Goals timeline', exact: true }).click()
+  assert((await win.locator('.timeline-goal').count()) === 1, 'timeline lists the goal')
+  assert((await win.locator('.timeline-goal .goal-marker.progress').count()) === 1, 'timeline marks the step')
+  if (shots) await win.screenshot({ path: `${shots}/6c-goals-timeline.png` })
+  await win.locator('.timeline-goal').click()
+  assert((await win.locator('.goal-card').count()) === 1, 'clicking a goal in the timeline opens the Goals tab')
   await win.getByTitle('Manuscript').click()
   await win.locator('.chapter-row').nth(0).click()
   await win.waitForTimeout(800)
@@ -172,8 +190,9 @@ try {
         characters: [
           { id: null, name: 'Mira Dragn', aliases: null, role: null, generalInfo: null,
             equipment: ['Silver sword', 'Old map'], location: null, currentGoal: 'Reach the Ember Order',
-            goalProgress: 'Left home to look for the Ember Order.' },
-          { id: null, name: 'Fyrlocke', aliases: null, role: 'Dragon', generalInfo: 'A dragon.', equipment: null, location: null, currentGoal: null, goalProgress: null }
+            goalProgress: 'Left home to look for the Ember Order.',
+            goals: [{ id: null, title: 'Reach the Ember Order', status: 'active', step: { text: 'Left home.', kind: 'progress' } }] },
+          { id: null, name: 'Fyrlocke', aliases: null, role: 'Dragon', generalInfo: 'A dragon.', equipment: null, location: null, currentGoal: null, goalProgress: null, goals: null }
         ],
         lore: [{ id: null, title: 'The Ember Order', category: 'Faction', content: 'An order of knights.', tags: null }],
         places: [],
@@ -218,6 +237,9 @@ try {
   const mira = charsAfter.find((c) => c.name === 'Mira Dragn')
   assert(mira.currentGoal === 'Reach the Ember Order' && mira.equipment.includes('Old map'), 'AI updated the existing character')
   assert(mira.fieldSources.currentGoal.by === 'ai' && mira.fieldSources.currentGoal.chapterId === chapterId, 'AI update tagged with its chapter')
+  const aiGoal = mira.goals.find((g) => g.title === 'Reach the Ember Order')
+  assert(aiGoal && aiGoal.steps[0].by === 'ai' && aiGoal.steps[0].chapterId === chapterId, 'AI added a goal step from the chapter')
+  assert(mira.goals.find((g) => g.title === 'Find her brother').steps.length === 1, 'AI kept your own goal as it was')
   assert(charsAfter.some((c) => c.name === 'Fyrlocke'), 'AI added a new character')
   const meta3 = JSON.parse(readFileSync(path.join(bookDir, 'pen-and-paper.json'), 'utf8'))
   assert(meta3.chapters[0].summary === 'Our hero meets a dragon.', 'AI did not overwrite the summary you wrote')
@@ -225,7 +247,9 @@ try {
 
   await win.getByTitle('Characters', { exact: true }).click()
   await win.locator('.chapter-row', { hasText: 'Mira Dragn' }).click()
+  await win.getByRole('tab', { name: 'Goals', exact: true }).click()
   assert((await win.locator('.source-tag.ai').count()) >= 2, 'character sheet shows "Filled by AI" tags')
+  assert((await win.locator('.goal-card').count()) === 2, 'AI goal shown next to yours')
   assert((await win.locator('.field', { hasText: 'Goal progress' }).locator('textarea').inputValue()) === 'Left home to look for the Ember Order.', 'AI filled goal progress')
   assert((await win.locator('.field', { hasText: 'Current goal' }).locator('textarea').getAttribute('rows')) === '3', 'goal field is 3 lines tall')
   if (shots) await win.screenshot({ path: `${shots}/11-ai-character.png` })
@@ -247,6 +271,7 @@ try {
   await win.waitForTimeout(1200)
   const charsUndone = readdirSync(charDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(charDir, f), 'utf8')))
   assert(charsUndone.length === 1 && charsUndone[0].currentGoal === 'Find her brother', 'undo restores the AI changes')
+  assert(charsUndone[0].goals.length === 1 && charsUndone[0].goals[0].title === 'Find her brother', 'undo removes the AI goal and keeps yours')
   // Overview filter: only the chapter not yet read by the AI.
   await win.getByTitle('Chapter overview').click()
   await win.locator('.overview-filters select').selectOption('ai-changed')

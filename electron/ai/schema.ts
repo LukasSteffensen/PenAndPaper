@@ -1,7 +1,7 @@
 // The only shape the AI reader may answer with. It describes side-section updates; there is no way
 // to express a change to the manuscript.
 import { z } from 'zod'
-import { LORE_CATEGORIES } from '../../src/shared/types'
+import { GOAL_STATUSES, GOAL_STEP_KINDS, LORE_CATEGORIES } from '../../src/shared/types'
 
 export const AiReadSchema = z.object({
   chapterSummary: z
@@ -26,7 +26,26 @@ export const AiReadSchema = z.object({
           .nullable()
           .describe(
             'full updated account of how far they have come toward their goals so far: steps taken, setbacks, goals reached or given up. null if unchanged'
+          ),
+        goals: z
+          .array(
+            z.object({
+              id: z.string().nullable().describe('id of an existing goal of this character, or null for a new goal'),
+              title: z.string().describe('short name of the goal, e.g. "Find her brother"'),
+              status: z
+                .enum(GOAL_STATUSES)
+                .nullable()
+                .describe('reached or given-up if this chapter settles the goal, active if it starts or comes back, else null'),
+              step: z
+                .object({
+                  text: z.string().describe('one short sentence: what happened toward this goal in this chapter'),
+                  kind: z.enum(GOAL_STEP_KINDS).describe('progress (closer), setback (further away) or turn (the goal changes)')
+                })
+                .nullable()
+            })
           )
+          .nullable()
+          .describe('only goals this chapter moves forward or back, or null if none')
       })
     )
     .describe('Only characters that appear or are meaningfully mentioned, and only with fields that changed.'),

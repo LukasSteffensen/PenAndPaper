@@ -1,6 +1,6 @@
 // The AI reader page: read chapters on demand and review (or undo) everything the AI filled in.
 import { useState } from 'react'
-import type { AiChange, AiRun } from '../../shared/types'
+import type { AiChange, AiRun, CharacterGoal } from '../../shared/types'
 import { chaptersNeedingRead, estimateCost, estimateLabel, readChapters, useAi } from '../ai/runner'
 import { formatUsd } from '../../shared/pricing'
 import { undoRun } from '../ai/apply'
@@ -14,6 +14,7 @@ const FIELD_LABEL: Record<string, string> = {
   location: 'Location',
   currentGoal: 'Current goal',
   goalProgress: 'Goal progress',
+  goals: 'Goals',
   aliases: 'Also known as',
   role: 'Role',
   content: 'Description',
@@ -35,6 +36,9 @@ const KIND_LABEL: Record<AiChange['kind'], string> = {
 
 const show = (v: unknown): string => {
   if (Array.isArray(v)) {
+    if (v.length && typeof v[0] === 'object' && 'steps' in v[0]) {
+      return (v as CharacterGoal[]).map((g) => `${g.title} (${g.steps.length} steps, ${g.status.replace('-', ' ')})`).join(', ')
+    }
     if (v.length && typeof v[0] === 'object') return `${v.filter((b) => (b as { status?: string }).status === 'written').length} written`
     return v.join(', ') || '(none)'
   }

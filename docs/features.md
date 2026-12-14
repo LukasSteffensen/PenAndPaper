@@ -144,6 +144,26 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
   `SourceTag` shows "Filled by AI · from <chapter>" only when the last change came from the AI.
 - Names and aliases are fed to the spellchecker as known words.
 - Saved as `characters/<id>.json`; delete moves the file to `characters/.trash/`.
+- The sheet has two tabs, **Profile** and **Goals**. The current goal and goal progress text fields live on
+  the Goals tab, above the goal cards.
+
+### Goals and the goals timeline
+
+`components/GoalsPanel.tsx`, `components/GoalTrack.tsx`, `components/GoalsTimeline.tsx`, `shared/goals.ts`
+
+- `Character.goals` is a list of `CharacterGoal { title, status, statusBy, notes, steps }`. Each `GoalStep`
+  has a kind (`progress`, `setback`, `turn`), a chapter (or none) and `by` (`user` or `ai`).
+- Goal card: title, status (active, reached, given up), the progress track, the steps in book order (kind,
+  text, chapter) and optional notes. Without goals, a character with a current goal gets a "Start tracking"
+  button that copies that text into a new goal (the text fields themselves are left as they are).
+- Progress track (`GoalTrack`): one column per chapter; `goalTrack()` sorts steps by chapter and keeps a
+  running level (+1 progress, -1 setback, 0 turn). Ends with a tick (reached) or a cross (given up).
+  Steps without a chapter, or whose chapter was deleted, are listed but not drawn.
+- Goals timeline: the Characters page switch "Sheets / Goals timeline". Rows are goals grouped by character,
+  columns are chapters (`timelineCol()` makes them wider for short books), filter by status. Clicking a row
+  opens that character's Goals tab. Read-only.
+- Editing a step the AI added marks it as yours, so a re-read of that chapter leaves it alone. Changing the
+  status sets `statusBy: 'user'`.
 
 ## Plan (story outline)
 

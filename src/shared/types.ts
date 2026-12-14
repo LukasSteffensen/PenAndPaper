@@ -213,7 +213,36 @@ export interface Character extends EntityBase {
   currentGoal: string
   /** How far they have come toward their goal: steps taken, setbacks, whether it was reached. */
   goalProgress: string
+  /** Goals tracked step by step through the chapters, drawn as a progress track. Older books have none. */
+  goals: CharacterGoal[]
   notes: string
+}
+
+export const GOAL_STATUSES = ['active', 'reached', 'given-up'] as const
+export type GoalStatus = (typeof GOAL_STATUSES)[number]
+export const GOAL_STEP_KINDS = ['progress', 'setback', 'turn'] as const
+/** progress moves the character closer, setback further away, turn changes what the goal is about. */
+export type GoalStepKind = (typeof GOAL_STEP_KINDS)[number]
+
+/** One thing that happened on the way to a goal. */
+export interface GoalStep {
+  id: string
+  text: string
+  kind: GoalStepKind
+  /** The chapter where it happens, or null if it isn't tied to one. */
+  chapterId: string | null
+  /** 'ai' when the AI reader added it from that chapter. A re-read of the chapter replaces only its own steps. */
+  by: 'user' | 'ai'
+}
+
+export interface CharacterGoal {
+  id: string
+  title: string
+  status: GoalStatus
+  /** Who last set the status. The AI never changes a status you set yourself. */
+  statusBy: 'user' | 'ai'
+  notes: string
+  steps: GoalStep[]
 }
 
 export type BeatStatus = 'planned' | 'written' | 'cut'
@@ -271,10 +300,19 @@ export interface AiReadResult {
     location: string | null
     currentGoal: string | null
     goalProgress: string | null
+    goals: AiGoalUpdate[] | null
   }[]
   lore: { id: string | null; title: string; category: LoreCategory; content: string | null; tags: string[] | null }[]
   places: { id: string | null; name: string; description: string | null }[]
   beatsHappened: string[]
+}
+
+/** A goal the AI reader saw move in one chapter: at most one new step, and a status if the chapter settles it. */
+export interface AiGoalUpdate {
+  id: string | null
+  title: string
+  status: GoalStatus | null
+  step: { text: string; kind: GoalStepKind } | null
 }
 
 export interface AiReadResponse {
