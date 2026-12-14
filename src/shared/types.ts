@@ -83,6 +83,8 @@ export interface AiSettings {
   claudeModel: string
   ollamaUrl: string
   ollamaModel: string
+  /** Ollama context size in tokens (num_ctx). Smaller runs faster and fits on smaller GPUs. */
+  ollamaContext: number
 }
 
 export interface AppSettings {
@@ -103,7 +105,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     minChangedWords: 200,
     claudeModel: 'claude-opus-5-5',
     ollamaUrl: 'http://localhost:11434',
-    ollamaModel: 'llama3.1'
+    ollamaModel: 'llama3.1',
+    ollamaContext: 32768
   },
   theme: 'light',
   editorFont: 'serif',

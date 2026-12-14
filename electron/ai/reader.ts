@@ -15,6 +15,7 @@ import { AiReadSchema } from './schema'
 import { RECENT_SUMMARIES, firstName, firstSentence, mentionChecker, protectUnseenText } from './context'
 import { hashText } from '../../src/shared/hash'
 import { usageCost, type TokenUsage } from '../../src/shared/pricing'
+import { fitsOllamaContext, normalizeOllamaContext, smallestFittingContext } from '../../src/shared/ollama'
 
 const SYSTEM_PROMPT = `You are the continuity keeper for a novel in progress. You read one chapter at a time and keep the author's reference notes up to date: characters, lore, places, the outline and chapter summaries.
 
@@ -151,7 +152,16 @@ async function readWithClaude(apiKey: string, model: string, user: string): Prom
   }
 }
 
-async function readWithOllama(baseUrl: string, model: string, user: string): Promise<AiReadResult> {
+async function readWithOllama(baseUrl: string, model: string, numCtx: number, user: string): Promise<AiReadResult> {
+  const promptChars = SYSTEM_PROMPT.length + user.length
+  if (!fitsOllamaContext(promptChars, numCtx)) {
+    const needed = smallestFittingContext(promptChars)
+    throw new Error(
+      needed
+        ? `This chapter is too long for the Ollama context size (${numCtx / 1024}k). Choose ${needed / 1024}k or more in Settings → AI reader.`
+        : 'This chapter is too long for a local model. Split it into smaller chapters, or use Claude.'
+    )
+  }
   let res: Response
   try {
     res = await net.fetch(new URL('/api/chat', baseUrl).toString(), {
@@ -161,7 +171,7 @@ async function readWithOllama(baseUrl: string, model: string, user: string): Pro
         model,
         stream: false,
         format: z.toJSONSchema(AiReadSchema),
-        options: { temperature: 0, num_ctx: 32768 },
+        options: { temperature: 0, num_ctx: numCtx },
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           { role: 'user', content: user }
@@ -201,7 +211,9 @@ export async function aiReadChapter(
     return { result: finish(result), textHash, model: settings.claudeModel, usage, costUsd, text }
   }
   if (settings.provider === 'ollama') {
-    return { result: finish(await readWithOllama(settings.ollamaUrl, settings.ollamaModel, user)), textHash, model: settings.ollamaModel, text }
+    const numCtx = normalizeOllamaContext(settings.ollamaContext)
+    const result = await readWithOllama(settings.ollamaUrl, settings.ollamaModel, numCtx, user)
+    return { result: finish(result), textHash, model: settings.ollamaModel, text }
   }
   throw new Error('The AI reader is turned off in Settings.')
 }
