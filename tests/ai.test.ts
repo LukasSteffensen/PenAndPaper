@@ -64,6 +64,7 @@ const char = (over: Partial<AiReadResult['characters'][number]>) => ({
   location: null,
   currentGoal: null,
   goalProgress: null,
+  goals: null,
   ...over
 })
 
@@ -232,6 +233,28 @@ describe('characters and cost', () => {
     applyAiResult('c3', { ...empty, characters: [char({ goalProgress: 'Found the map.' })] })
     applyAiResult('c1', { ...empty, characters: [char({ goalProgress: 'Set out.' })] })
     expect(useEntities.getState().characters[0].goalProgress).toBe('Found the map.')
+  })
+
+  it('adds goal steps from the chapter it read, and undo takes them away again but keeps your goals', async () => {
+    const c = newCharacter('Mira')
+    c.goals = [{ id: 'g1', title: 'Find her brother', status: 'active', statusBy: 'user', notes: '', steps: [] }]
+    useEntities.setState({ characters: [c] })
+    const goals = [{ id: 'g1', title: 'Find her brother', status: 'reached' as const, step: { text: 'Found him.', kind: 'progress' as const } }]
+    const changes = applyAiResult('c2', { ...empty, characters: [char({ goals })] })
+    const after = useEntities.getState().characters[0].goals[0]
+    expect(after.steps).toEqual([expect.objectContaining({ text: 'Found him.', chapterId: 'c2', by: 'ai' })])
+    expect(after.status).toBe('active') // you set the status yourself, so the AI leaves it
+    expect(changes.some((ch) => ch.field === 'goals')).toBe(true)
+    await undoRun(recordRun('c2', 'm', changes))
+    expect(useEntities.getState().characters[0].goals).toEqual(c.goals)
+  })
+
+  it('older characters without goals still take AI goal updates', () => {
+    const c = newCharacter('Mira') as Partial<ReturnType<typeof newCharacter>>
+    delete c.goals
+    useEntities.setState({ characters: [c as ReturnType<typeof newCharacter>] })
+    applyAiResult('c1', { ...empty, characters: [char({ goals: [{ id: null, title: 'Leave home', status: null, step: null }] })] })
+    expect(useEntities.getState().characters[0].goals.map((g) => g.title)).toEqual(['Leave home'])
   })
 
   it('works out what a read cost from the reported tokens', async () => {
