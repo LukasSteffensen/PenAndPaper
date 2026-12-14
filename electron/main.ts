@@ -76,7 +76,8 @@ async function readSettings(): Promise<AppSettings> {
       ...DEFAULT_SETTINGS,
       ...raw,
       grammar: { ...DEFAULT_SETTINGS.grammar, ...(raw.grammar ?? {}) },
-      ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai ?? {}) }
+      ai: { ...DEFAULT_SETTINGS.ai, ...(raw.ai ?? {}) },
+      page: { ...DEFAULT_SETTINGS.page, ...(raw.page ?? {}) }
     }
   } catch {
     return { ...DEFAULT_SETTINGS }

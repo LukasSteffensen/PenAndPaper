@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import type { SpellLanguage, Theme } from '../../shared/types'
+import type { PageLayout, SpellLanguage, Theme } from '../../shared/types'
+import { applyPreset, PAGE_PRESETS } from '../lib/pages'
 import { grammarClient, type GrammarStatus } from '../editor/grammar'
 import { spellClient } from '../editor/spell-client'
 import { useApp } from '../store'
@@ -108,28 +109,9 @@ export function SettingsDialog() {
             <option value="mono">Typewriter</option>
           </select>
         </label>
-        <label className="field">
-          <span>Font size ({settings.editorFontSize}px)</span>
-          <input
-            type="range"
-            min={13}
-            max={28}
-            value={settings.editorFontSize}
-            onChange={(e) => updateSettings({ editorFontSize: Number(e.target.value) })}
-          />
-        </label>
-        <label className="field">
-          <span>Page width ({settings.editorWidth}px)</span>
-          <input
-            type="range"
-            min={500}
-            max={1100}
-            step={20}
-            value={settings.editorWidth}
-            onChange={(e) => updateSettings({ editorWidth: Number(e.target.value) })}
-          />
-        </label>
       </section>
+
+      <PageSettings />
 
       <section className="settings-section">
         <h3>Proofing</h3>
@@ -329,6 +311,206 @@ function AiSettingsSection() {
               </p>
             </>
           )}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** A number input in print units that ignores empty or invalid input instead of saving 0. */
+function NumberField({
+  label,
+  value,
+  step,
+  min,
+  max,
+  onChange
+}: {
+  label: string
+  value: number
+  step: number
+  min: number
+  max: number
+  onChange: (n: number) => void
+}) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        step={step}
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => {
+          const n = Number(e.target.value)
+          if (e.target.value !== '' && Number.isFinite(n) && n >= min && n <= max) onChange(n)
+        }}
+      />
+    </label>
+  )
+}
+
+/** The writing page: a real book page with page breaks, or the free screen layout. */
+function PageSettings() {
+  const { settings, updateSettings } = useApp()
+  const page = settings.page
+  const set = (patch: Partial<PageLayout>) => updateSettings({ page: { ...page, ...patch } })
+
+  return (
+    <section className="settings-section">
+      <h3>Writing page</h3>
+      <label className="field">
+        <span>Layout</span>
+        <select value={page.mode} onChange={(e) => set({ mode: e.target.value as PageLayout['mode'] })}>
+          <option value="book">Book page, with page breaks</option>
+          <option value="screen">Free layout, sized for the screen</option>
+        </select>
+      </label>
+      {page.mode === 'screen' ? (
+        <>
+          <label className="field">
+            <span>Font size ({settings.editorFontSize}px)</span>
+            <input
+              type="range"
+              min={13}
+              max={28}
+              value={settings.editorFontSize}
+              onChange={(e) => updateSettings({ editorFontSize: Number(e.target.value) })}
+            />
+          </label>
+          <label className="field">
+            <span>Page width ({settings.editorWidth}px)</span>
+            <input
+              type="range"
+              min={500}
+              max={1100}
+              step={20}
+              value={settings.editorWidth}
+              onChange={(e) => updateSettings({ editorWidth: Number(e.target.value) })}
+            />
+          </label>
+        </>
+      ) : (
+        <>
+          <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
+            The page shows as much text as a printed page of this size, so you can see where each page ends. Only the
+            view changes: your text and its formatting stay exactly as they are.
+          </p>
+          <label className="field">
+            <span>Page size</span>
+            <select value={page.preset} onChange={(e) => updateSettings({ page: applyPreset(page, e.target.value) })}>
+              {PAGE_PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+              <option value="custom">Custom size</option>
+            </select>
+          </label>
+          <div className="field-grid">
+            <NumberField
+              label="Width (mm)"
+              value={page.widthMm}
+              step={1}
+              min={50}
+              max={500}
+              onChange={(widthMm) => set({ widthMm, preset: 'custom' })}
+            />
+            <NumberField
+              label="Height (mm)"
+              value={page.heightMm}
+              step={1}
+              min={50}
+              max={500}
+              onChange={(heightMm) => set({ heightMm, preset: 'custom' })}
+            />
+          </div>
+          <div className="field-grid four">
+            <NumberField
+              label="Top (mm)"
+              value={page.marginTopMm}
+              step={1}
+              min={0}
+              max={100}
+              onChange={(marginTopMm) => set({ marginTopMm })}
+            />
+            <NumberField
+              label="Bottom (mm)"
+              value={page.marginBottomMm}
+              step={1}
+              min={0}
+              max={100}
+              onChange={(marginBottomMm) => set({ marginBottomMm })}
+            />
+            <NumberField
+              label="Inside (mm)"
+              value={page.marginInsideMm}
+              step={1}
+              min={0}
+              max={100}
+              onChange={(marginInsideMm) => set({ marginInsideMm })}
+            />
+            <NumberField
+              label="Outside (mm)"
+              value={page.marginOutsideMm}
+              step={1}
+              min={0}
+              max={100}
+              onChange={(marginOutsideMm) => set({ marginOutsideMm })}
+            />
+          </div>
+          <div className="field-grid">
+            <NumberField
+              label="Text size (pt)"
+              value={page.fontSizePt}
+              step={0.5}
+              min={6}
+              max={30}
+              onChange={(fontSizePt) => set({ fontSizePt })}
+            />
+            <NumberField
+              label="Line spacing"
+              value={page.lineSpacing}
+              step={0.05}
+              min={1}
+              max={3}
+              onChange={(lineSpacing) => set({ lineSpacing })}
+            />
+          </div>
+          <label className="field">
+            <span>Paragraphs</span>
+            <select
+              value={page.paragraphs}
+              onChange={(e) => set({ paragraphs: e.target.value as PageLayout['paragraphs'] })}
+            >
+              <option value="indent">Indent the first line (like a printed book)</option>
+              <option value="spaced">Blank line between paragraphs</option>
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={page.justify} onChange={(e) => set({ justify: e.target.checked })} />
+            Justify text (straight right edge, like a printed book)
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={page.showPageBreaks}
+              onChange={(e) => set({ showPageBreaks: e.target.checked })}
+            />
+            Show where each page ends
+          </label>
+          <label className="field">
+            <span>Zoom ({page.zoom}%)</span>
+            <input
+              type="range"
+              min={60}
+              max={250}
+              step={10}
+              value={page.zoom}
+              onChange={(e) => set({ zoom: Number(e.target.value) })}
+            />
+          </label>
         </>
       )}
     </section>

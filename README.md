@@ -13,6 +13,10 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 
 - **Writing area:** chapter list to jump around the book (drag to reorder, double-click to rename),
   a page-style editor with headings, bold/italic/underline/strike, quotes, lists, scene breaks and alignment.
+- **Book pages:** the writing page has the size, margins and text size of a printed page (6 × 9 in trade
+  paperback by default; also digest, royal, A5, B-format, pocket and double-spaced A4/Letter manuscript, or
+  your own size). A dashed cut shows where each new page starts, and the status bar shows "Page 3 of 12".
+  Only the view changes, never the text.
 - **Smart typography:** curly quotes (per language), em dashes and ellipses as you type.
 - **Spelling:** red underlines from Hunspell dictionaries (English US/UK, German, Danish), offline.
   Right-click for suggestions, *Add to book dictionary* for names and invented words.
@@ -42,7 +46,7 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
   equipped with, location, current goal and notes. Character names are never flagged as misspelled.
 - **Autosave** (and Ctrl+S), atomic file writes, deleted chapters go to `chapters/.trash`.
 - **Export** to Markdown, HTML (opens in Word) or plain text.
-- Light, sepia and dark themes; adjustable font, size and page width.
+- Light, sepia and dark themes; adjustable font, page size, margins, text size, line spacing and zoom.
 
 ## Roadmap
 
@@ -54,6 +58,7 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 6. Lore wiki ✅
 7. World map with pinned places ✅
 8. AI reader that keeps sections 3 to 7 up to date from the manuscript ✅
+9. Book page layout with page breaks ✅
 
 **AI rule:** the AI only *reads* the manuscript. It never writes, rewrites or suggests changes to the book text.
 This is enforced in code:

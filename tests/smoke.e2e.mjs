@@ -254,6 +254,40 @@ try {
   await win.locator('.overview-filters select').selectOption('all')
   server.close()
 
+  // Book page layout: page breaks appear as the text grows, and the layout is a view setting only.
+  await win.getByTitle('Manuscript').click()
+  await win.locator('.chapter-row').nth(1).click()
+  await win.locator('.ProseMirror').click()
+  await win.keyboard.press('Control+End')
+  const para = 'The wind came down from the mountains and rattled every shutter in the village of Emberfall. '.repeat(5)
+  for (let i = 0; i < 14; i++) {
+    await win.keyboard.press('Enter')
+    await win.keyboard.insertText(para)
+  }
+  await win.waitForFunction(() => document.querySelectorAll('.page-break').length >= 1, null, { timeout: 10000 })
+  const tradeBreaks = await win.locator('.page-break').count()
+  const pageLabel = await win.locator('.page-count').textContent()
+  assert(/^Page \d+ of \d+$/.test(pageLabel) && pageLabel.endsWith(`of ${tradeBreaks + 1}`), `status bar shows pages: ${pageLabel}`)
+  if (shots) {
+    await win.locator('.page-break').first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await win.screenshot({ path: `${shots}/13-page-breaks.png` })
+  }
+  await win.waitForTimeout(1500)
+  const ch2Path = path.join(bookDir, 'chapters', `${meta3.chapters[1].id}.json`)
+  const ch2Before = readFileSync(ch2Path, 'utf8')
+  assert(ch2Before.includes('Emberfall'), 'long chapter saved')
+  await win.locator('.page-count').click()
+  if (shots) await win.screenshot({ path: `${shots}/14-page-settings.png` })
+  await win.locator('.field', { hasText: 'Page size' }).locator('select').selectOption('manuscript-a4')
+  await win.getByRole('button', { name: 'Done', exact: true }).click()
+  await win.waitForFunction((n) => document.querySelectorAll('.page-break').length > n, tradeBreaks, { timeout: 10000 })
+  assert(true, 'double-spaced manuscript pages hold less text, so there are more pages')
+  await win.waitForTimeout(1200)
+  const savedSettings = JSON.parse(readFileSync(path.join(work, 'userdata', 'settings.json'), 'utf8'))
+  assert(savedSettings.page.preset === 'manuscript-a4' && savedSettings.page.lineSpacing === 2, 'page layout saved in app settings')
+  assert(readFileSync(ch2Path, 'utf8') === ch2Before, 'changing the page layout does not touch the chapter file')
+  if (shots) await win.screenshot({ path: `${shots}/15-manuscript-pages.png` })
+
   // Settings + dark theme.
   await win.getByTitle('Settings').click()
   await win.locator('.modal select').filter({ hasText: 'Light' }).selectOption('dark')
