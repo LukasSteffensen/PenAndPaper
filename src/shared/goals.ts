@@ -1,11 +1,9 @@
-// Pure helpers for character goals: merging what the AI reader found into them, and laying their steps out
-// along the chapters for the progress track. No I/O.
-import type { AiGoalUpdate, CharacterGoal, GoalStep, GoalStepKind } from './types'
+// Pure helpers for character goals: merging what the AI reader found into them, and laying them out as a
+// roadmap (what happened, where the character is now, what is planned). No I/O.
+import { firstName, mentionChecker } from './mentions'
+import type { AiGoalUpdate, ChapterMeta, Character, CharacterGoal, GoalStep, PlanBeat, PlanSection } from './types'
 
 const norm = (s: string) => s.trim().toLowerCase()
-
-/** How much one step moves the character toward the goal on the progress track. */
-export const STEP_WEIGHT: Record<GoalStepKind, number> = { progress: 1, setback: -1, turn: 0 }
 
 /**
  * Merge the AI reader's goal updates from one chapter into a character's goals. Returns the same array when
@@ -62,34 +60,40 @@ export function mergeGoalUpdates(
 
 const stepKey = (s: GoalStep) => `${s.by}|${s.chapterId}|${s.kind}|${s.text}`
 
-export interface TrackPoint {
-  step: GoalStep
-  /** Position of the step's chapter in the book, from 0. */
-  chapterIndex: number
-  /** Running total of STEP_WEIGHT up to and including this step. */
-  level: number
+/** Sort steps by their chapter's place in the book; steps without a (still existing) chapter go last. */
+function byChapter(steps: GoalStep[], chapterIds: string[]): GoalStep[] {
+  const pos = (s: GoalStep) => {
+    const i = s.chapterId ? chapterIds.indexOf(s.chapterId) : -1
+    return i === -1 ? Number.MAX_SAFE_INTEGER : i
+  }
+  return steps.map((s, order) => ({ s, order })).sort((a, b) => pos(a.s) - pos(b.s) || a.order - b.order).map((x) => x.s)
 }
 
 /**
- * Lay a goal's steps out in book order with a running level (+1 for progress, -1 for a setback, 0 for a turn).
- * Steps without a chapter, or whose chapter was deleted, are returned separately and not drawn.
+ * Split a goal into the road behind the character (steps that happened, in book order) and the road ahead
+ * (steps you planned). A goal that was reached or given up has no road ahead.
  */
-export function goalTrack(goal: CharacterGoal, chapterIds: string[]): { points: TrackPoint[]; unplaced: GoalStep[] } {
-  const placed = goal.steps
-    .map((step, order) => ({ step, order, chapterIndex: step.chapterId ? chapterIds.indexOf(step.chapterId) : -1 }))
-    .filter((x) => x.chapterIndex >= 0)
-    .sort((a, b) => a.chapterIndex - b.chapterIndex || a.order - b.order)
-  let level = 0
-  const points = placed.map(({ step, chapterIndex }) => {
-    level += STEP_WEIGHT[step.kind]
-    return { step, chapterIndex, level }
-  })
-  const unplaced = goal.steps.filter((s) => !s.chapterId || !chapterIds.includes(s.chapterId))
-  return { points, unplaced }
+export function goalRoadmap(goal: CharacterGoal, chapterIds: string[]): { done: GoalStep[]; planned: GoalStep[] } {
+  const done = byChapter(goal.steps.filter((s) => !s.planned), chapterIds)
+  const planned = goal.status === 'active' ? byChapter(goal.steps.filter((s) => s.planned), chapterIds) : []
+  return { done, planned }
 }
 
-/** Steps in the order they happen in the book, with steps outside any chapter at the end. */
-export function stepsInBookOrder(goal: CharacterGoal, chapterIds: string[]): GoalStep[] {
-  const { points, unplaced } = goalTrack(goal, chapterIds)
-  return [...points.map((p) => p.step), ...unplaced]
+/** The chapter the story has reached: the last one with any words in it, or null before anything is written. */
+export function nowChapter(chapters: ChapterMeta[]): ChapterMeta | null {
+  for (let i = chapters.length - 1; i >= 0; i--) if (chapters[i].wordCount > 0) return chapters[i]
+  return null
+}
+
+/** Outline beats still to be written whose title or description names the character (or an alias). */
+export function upcomingBeats(character: Character, plan: PlanSection[]): { part: string; beat: PlanBeat }[] {
+  const names = [character.name, ...character.aliases, firstName(character.name)].filter((n) => n.trim())
+  if (!names.length) return []
+  return [...plan]
+    .sort((a, b) => a.order - b.order)
+    .flatMap((section) =>
+      section.beats
+        .filter((b) => b.status === 'planned' && mentionChecker(`${b.title}\n${b.description}`)(names))
+        .map((beat) => ({ part: section.title, beat }))
+    )
 }

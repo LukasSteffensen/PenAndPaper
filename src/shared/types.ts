@@ -219,7 +219,7 @@ export interface Character extends EntityBase {
   currentGoal: string
   /** How far they have come toward their goal: steps taken, setbacks, whether it was reached. */
   goalProgress: string
-  /** Goals tracked step by step through the chapters, drawn as a progress track. Older books have none. */
+  /** Goals tracked step by step through the chapters, drawn as a roadmap. Older books have none. */
   goals: CharacterGoal[]
   notes: string
 }
@@ -239,6 +239,8 @@ export interface GoalStep {
   chapterId: string | null
   /** 'ai' when the AI reader added it from that chapter. A re-read of the chapter replaces only its own steps. */
   by: 'user' | 'ai'
+  /** true for a step you plan but haven't written yet: drawn on the road ahead. Missing in older books. */
+  planned?: boolean
 }
 
 export interface CharacterGoal {

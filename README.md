@@ -45,11 +45,12 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
     can be undone.
 - **Characters:** a sheet per character with aliases, role, general information, what they are currently
   equipped with, location, current goal and notes. Character names are never flagged as misspelled.
-- **Goal progress, drawn:** each character's Goals tab lists their goals with steps tied to chapters
-  (progress, setback, turning point) and a status (active, reached, given up). A track rises with progress
-  and drops with setbacks across the chapters. The **Goals timeline** shows every character's goals side by
-  side, chapters as columns. The AI reader can add steps from the chapters it reads; it never removes yours
-  or changes a status you set.
+- **Character roadmap:** each character's Roadmap tab shows one road per goal, read left to right: the
+  big steps that already happened (progress, setback, turning point, each with its chapter), a **Now** marker
+  with where they are from the sheet (location, current goal), the steps you plan next on a dashed road, and
+  the goal itself as the destination (reached or given up when it's settled). Planned outline beats that name
+  the character are listed as "Coming up in your outline". The AI reader can add steps from the chapters it
+  reads; it never removes yours or changes a status you set.
 - **Autosave** (and Ctrl+S), atomic file writes, deleted chapters go to `chapters/.trash`.
 - **Export** to Markdown, HTML (opens in Word) or plain text.
 - Light, sepia and dark themes; adjustable font, page size, margins, text size, line spacing and zoom.
@@ -64,7 +65,7 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 6. Lore wiki ✅
 7. World map with pinned places ✅
 8. AI reader that keeps sections 3 to 7 up to date from the manuscript ✅
-9. Visual goal progress: Goals tab per character and a book-wide goals timeline ✅
+9. Visual goal progress: a roadmap per character, from what happened to what is planned ✅
 10. Book page layout with page breaks ✅
 11. Ollama context size that adapts to each chapter, for smaller GPUs ✅
 
