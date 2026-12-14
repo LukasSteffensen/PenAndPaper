@@ -747,6 +747,107 @@ code {
   resize: none;
 }
 
+/* ---------- Book page layout ---------- */
+/* Sizes come from settings.page as CSS variables (see ChapterEditor). Everything scales with the zoom, so the
+   same words fit on a page at any zoom. */
+.page-body {
+  position: relative;
+}
+.page.book-page {
+  max-width: none;
+  width: var(--page-width);
+  padding: var(--page-top) var(--page-right) var(--page-bottom) var(--page-left);
+  min-height: 0;
+  border-radius: 2px;
+}
+.book-page .manuscript-text {
+  line-height: var(--editor-line-height, 1.35);
+  min-height: 0;
+}
+.book-page .chapter-heading {
+  font-size: calc(var(--editor-font-size) * 1.5);
+  padding: calc(var(--editor-font-size) * 3) 0 calc(var(--editor-font-size) * 2);
+}
+.book-page.justify .manuscript-text p {
+  text-align: justify;
+}
+.book-page.para-indent .manuscript-text p {
+  margin: 0;
+  text-indent: 1.5em;
+}
+/* Like a printed book: no indent on the first paragraph of the chapter or after a heading or scene break. */
+.book-page.para-indent .manuscript-text > p:first-child,
+.book-page.para-indent .manuscript-text h1 + p,
+.book-page.para-indent .manuscript-text h2 + p,
+.book-page.para-indent .manuscript-text h3 + p,
+.book-page.para-indent .manuscript-text hr + p,
+.book-page.para-indent .manuscript-text blockquote + p {
+  text-indent: 0;
+}
+.book-page.para-spaced .manuscript-text p {
+  margin: 0 0 calc(var(--editor-line-height, 1.35) * 1em);
+}
+.book-page .manuscript-text h1,
+.book-page .manuscript-text h2,
+.book-page .manuscript-text h3 {
+  margin: 1em 0 0.5em;
+}
+.book-page .manuscript-text hr {
+  margin: 0.6em 0;
+}
+/* The cut where a new page starts: a dashed line across the whole sheet, notches at both edges and the new
+   page number in the outer margin. */
+.page-break {
+  position: absolute;
+  left: calc(-1 * var(--page-left));
+  right: calc(-1 * var(--page-right));
+  height: 0;
+  border-top: 1px dashed var(--muted);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.page-break::before,
+.page-break::after {
+  content: '';
+  position: absolute;
+  top: -9px;
+  width: 0;
+  height: 0;
+  border-top: 9px solid transparent;
+  border-bottom: 9px solid transparent;
+}
+.page-break::before {
+  left: -2px;
+  border-left: 12px solid var(--bg);
+}
+.page-break::after {
+  right: -2px;
+  border-right: 12px solid var(--bg);
+}
+.page-break-label {
+  position: absolute;
+  right: 18px;
+  top: 4px;
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  color: var(--muted);
+}
+.page-count {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.page-count:hover {
+  color: var(--accent);
+}
+.focus-mode .page-break::before,
+.focus-mode .page-break::after {
+  display: none;
+}
+
 /* ---------- Focus mode ---------- */
 .focus-mode .toolbar,
 .focus-mode .statusbar {
@@ -916,6 +1017,17 @@ code {
 .field > span {
   font-size: 12.5px;
   color: var(--muted);
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0 10px;
+}
+.field-grid.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.field-grid input {
+  min-width: 0;
 }
 .check {
   display: flex;

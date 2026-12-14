@@ -20,6 +20,8 @@ import { FindBar } from './FindBar'
 import { StatusBar } from './StatusBar'
 import { ContextMenu, type MenuState } from './ContextMenu'
 import { NotesPanel } from './NotesPanel'
+import { PageBreakMarks, usePagination } from './PageBreaks'
+import { pageMetrics } from '../lib/pages'
 
 const EMPTY_DOC: DocJSON = { type: 'doc', content: [{ type: 'paragraph' }] }
 const SAVE_DELAY = 800
@@ -75,6 +77,7 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
   const dirty = useRef(false)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const editorRef = useRef<Editor | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   const save = useCallback(async () => {
     clearTimeout(saveTimer.current)
@@ -203,10 +206,28 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
     spellClient.addWords([word])
   }
 
-  const style = {
-    '--editor-font-size': `${settings.editorFontSize}px`,
-    '--editor-width': `${settings.editorWidth}px`
-  } as React.CSSProperties
+  const layout = settings.page
+  const bookMode = layout.mode === 'book'
+  const metrics = pageMetrics(layout)
+  const pagination = usePagination(editor, bodyRef, bookMode && layout.showPageBreaks, metrics.contentHeight)
+
+  const style = bookMode
+    ? ({
+        '--editor-font-size': `${metrics.fontSize}px`,
+        '--editor-line-height': String(metrics.lineSpacing),
+        '--page-width': `${metrics.width}px`,
+        '--page-top': `${metrics.top}px`,
+        '--page-bottom': `${metrics.bottom}px`,
+        '--page-left': `${metrics.left}px`,
+        '--page-right': `${metrics.right}px`
+      } as React.CSSProperties)
+    : ({
+        '--editor-font-size': `${settings.editorFontSize}px`,
+        '--editor-width': `${settings.editorWidth}px`
+      } as React.CSSProperties)
+  const pageClass = bookMode
+    ? `page book-page para-${layout.paragraphs === 'spaced' ? 'spaced' : 'indent'}${layout.justify ? ' justify' : ''}`
+    : 'page'
 
   if (!editor) return null
   return (
@@ -221,33 +242,45 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
         />
         {findOpen && <FindBar editor={editor} mode={findOpen} onMode={setFindOpen} onClose={() => setFindOpen(false)} />}
         <div className={`page-scroll font-${settings.editorFont}`} style={style}>
-          <div className="page">
-            <input
-              className="chapter-heading"
-              value={chapter?.title ?? ''}
-              placeholder="Chapter title"
-              onChange={(e) => updateChapter(chapterId, { title: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'ArrowDown') {
+          <div className={pageClass} lang={language}>
+            <div
+              className="page-body"
+              ref={bodyRef}
+              style={bookMode && layout.showPageBreaks ? { minHeight: pagination.minHeight } : undefined}
+              onMouseDown={(e) => {
+                // Clicking the empty part of the last page puts the cursor at the end of the text.
+                if (e.target === e.currentTarget) {
                   e.preventDefault()
-                  editor.commands.focus('start')
+                  editor.commands.focus('end')
                 }
               }}
-            />
-            <EditorContent editor={editor} />
+            >
+              <input
+                className="chapter-heading"
+                value={chapter?.title ?? ''}
+                placeholder="Chapter title"
+                onChange={(e) => updateChapter(chapterId, { title: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    editor.commands.focus('start')
+                  }
+                }}
+              />
+              <EditorContent editor={editor} />
+              {bookMode && layout.showPageBreaks && <PageBreakMarks breaks={pagination.breaks} />}
+            </div>
           </div>
         </div>
-        <StatusBar chapterWords={words} selectedWords={selectedWords} chapterId={chapterId} />
+        <StatusBar
+          chapterWords={words}
+          selectedWords={selectedWords}
+          chapterId={chapterId}
+          pages={bookMode && layout.showPageBreaks ? pagination : null}
+        />
       </div>
       {notesOpen && chapter && <NotesPanel chapter={chapter} text={text} onClose={() => setNotesOpen(false)} />}
-      {menu && (
-        <ContextMenu
-          state={menu}
-          editor={editor}
-          onClose={() => setMenu(null)}
-          onAddWord={addToDictionary}
-        />
-      )}
+      {menu && <ContextMenu state={menu} editor={editor} onClose={() => setMenu(null)} onAddWord={addToDictionary} />}
     </div>
   )
 }

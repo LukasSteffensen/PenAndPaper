@@ -99,7 +99,8 @@ export const useApp = create<AppState>((set, get) => {
         ...DEFAULT_SETTINGS,
         ...raw,
         ai: { ...DEFAULT_SETTINGS.ai, ...(raw?.ai ?? {}) },
-        grammar: { ...DEFAULT_SETTINGS.grammar, ...(raw?.grammar ?? {}) }
+        grammar: { ...DEFAULT_SETTINGS.grammar, ...(raw?.grammar ?? {}) },
+        page: { ...DEFAULT_SETTINGS.page, ...(raw?.page ?? {}) }
       }
       set({ settings, settingsLoaded: true })
     },
