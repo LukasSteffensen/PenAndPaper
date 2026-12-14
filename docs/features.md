@@ -214,7 +214,7 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
   justification, page breaks on/off and zoom. In free layout: font size and page width in pixels.
 - **Proofing**: spelling on/off, grammar on/off and server URL.
 - **AI reader**: provider (off, Claude, Ollama), mode (manual or end of session), minimum changed words,
-  Claude model and key, Ollama URL and model.
+  Claude model and key, Ollama URL, model and largest context size (8k to 64k, default 32k; each chapter uses the smallest size it fits in).
 - App settings live in `<userData>/settings.json` and are merged over `DEFAULT_SETTINGS` on load (both in
   main and in `useApp.init`), so new settings need only a default. Nested objects (`ai`, `grammar`, `page`)
   are merged one level deeper.

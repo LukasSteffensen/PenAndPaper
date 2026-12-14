@@ -211,8 +211,11 @@ try {
   await win.locator('.settings-section select').filter({ hasText: 'Ollama' }).selectOption('ollama')
   const urlInput = win.locator('.field', { hasText: 'Ollama URL' }).locator('input')
   await urlInput.fill(aiUrl)
+  await win.locator('.field', { hasText: 'Largest context size' }).locator('select').selectOption('16384')
   await win.getByRole('button', { name: 'Done', exact: true }).click()
   await win.waitForTimeout(800)
+  const aiSettingsOnDisk = JSON.parse(readFileSync(path.join(work, 'userdata', 'settings.json'), 'utf8'))
+  assert(aiSettingsOnDisk.ai.ollamaContext === 16384, 'largest Ollama context size saved in settings')
   const chapterBefore = readFileSync(chapterPath, 'utf8')
 
   // Manual button in the editor toolbar.
@@ -231,6 +234,7 @@ try {
   if (shots) await win.screenshot({ path: `${shots}/10-ai.png` })
   assert(requests.length === 1 && JSON.stringify(requests[0].messages).includes('Once upon a time'), 'AI was sent the chapter text')
   assert(JSON.stringify(requests[0].messages).includes('Never write, continue, rewrite or edit the story'), 'AI prompt forbids writing')
+  assert(requests[0].options.num_ctx === 8192, 'short chapter read with the smallest context size')
   await win.waitForTimeout(1200)
   assert(readFileSync(chapterPath, 'utf8') === chapterBefore, 'manuscript file untouched by the AI')
   const charsAfter = readdirSync(charDir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(path.join(charDir, f), 'utf8')))

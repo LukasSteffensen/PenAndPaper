@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { PageLayout, SpellLanguage, Theme } from '../../shared/types'
+import { OLLAMA_CONTEXT_OPTIONS, normalizeOllamaContext } from '../../shared/ollama'
 import { applyPreset, PAGE_PRESETS } from '../lib/pages'
 import { grammarClient, type GrammarStatus } from '../editor/grammar'
 import { spellClient } from '../editor/spell-client'
@@ -15,6 +16,12 @@ export const LANGUAGES: { id: SpellLanguage; label: string }[] = [
 ]
 
 const PUBLIC_LT = 'https://api.languagetool.org'
+const CONTEXT_LABELS: Record<number, string> = {
+  8192: '8k: chapters up to about 1,500 words',
+  16384: '16k: chapters up to about 5,000 words',
+  32768: '32k: chapters up to about 12,000 words (fine on 8 GB GPUs, slower for long ones)',
+  65536: '64k: chapters up to about 28,000 words (needs a big GPU)'
+}
 const LOCAL_LT = 'http://localhost:8081'
 
 export function SettingsDialog() {
@@ -278,6 +285,23 @@ function AiSettingsSection() {
             <span>Model</span>
             <input value={ai.ollamaModel} onChange={(e) => setAi({ ollamaModel: e.target.value.trim() })} />
           </label>
+          <label className="field">
+            <span>Largest context size</span>
+            <select
+              value={normalizeOllamaContext(ai.ollamaContext)}
+              onChange={(e) => setAi({ ollamaContext: Number(e.target.value) })}
+            >
+              {OLLAMA_CONTEXT_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {CONTEXT_LABELS[n]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="hint">
+            How much text the model may read at once. Each chapter uses the smallest size it fits in, so short
+            chapters stay fast and only long ones use more memory. If a chapter needs more than this, you'll be told.
+          </p>
           <p className="hint">
             Install Ollama from ollama.com, then run for example <code>ollama pull qwen2.5:14b</code>. Bigger models give
             better results. Nothing leaves your PC.
