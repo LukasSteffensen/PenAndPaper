@@ -144,26 +144,29 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
   `SourceTag` shows "Filled by AI · from <chapter>" only when the last change came from the AI.
 - Names and aliases are fed to the spellchecker as known words.
 - Saved as `characters/<id>.json`; delete moves the file to `characters/.trash/`.
-- The sheet has two tabs, **Profile** and **Goals**. The current goal and goal progress text fields live on
-  the Goals tab, above the goal cards.
+- The sheet has two tabs, **Profile** and **Roadmap**. The Roadmap tab widens the sheet to use the space.
 
-### Goals and the goals timeline
+### Character roadmap (goals)
 
-`components/GoalsPanel.tsx`, `components/GoalTrack.tsx`, `components/GoalsTimeline.tsx`, `shared/goals.ts`
+`components/CharacterRoadmap.tsx`, `shared/goals.ts`
 
 - `Character.goals` is a list of `CharacterGoal { title, status, statusBy, notes, steps }`. Each `GoalStep`
-  has a kind (`progress`, `setback`, `turn`), a chapter (or none) and `by` (`user` or `ai`).
-- Goal card: title, status (active, reached, given up), the progress track, the steps in book order (kind,
-  text, chapter) and optional notes. Without goals, a character with a current goal gets a "Start tracking"
-  button that copies that text into a new goal (the text fields themselves are left as they are).
-- Progress track (`GoalTrack`): one column per chapter; `goalTrack()` sorts steps by chapter and keeps a
-  running level (+1 progress, -1 setback, 0 turn). Ends with a tick (reached) or a cross (given up).
-  Steps without a chapter, or whose chapter was deleted, are listed but not drawn.
-- Goals timeline: the Characters page switch "Sheets / Goals timeline". Rows are goals grouped by character,
-  columns are chapters (`timelineCol()` makes them wider for short books), filter by status. Clicking a row
-  opens that character's Goals tab. Read-only.
+  has a kind (`progress`, `setback`, `turn`), a chapter (or none), `by` (`user` or `ai`) and `planned`
+  (true for a step that hasn't been written yet; missing in older books, meaning false).
+- **Now** panel at the top: location, current goal and goal progress text from the sheet, labelled with the
+  chapter the story has reached (`nowChapter()`: the last chapter with words in it).
+- One road per goal (`goalRoadmap()`): Start, the steps that happened in book order (solid road), a Now
+  marker, the planned steps (dashed road), then the goal as the destination. A goal that is reached or given
+  up ends at its destination with a tick or cross, and its planned steps are hidden. The road wraps onto new
+  rows instead of scrolling sideways.
+- Clicking a step opens it for editing in place (kind, text, chapter, "planned"); "Add what happened" and
+  "Plan a step" add new ones (at the current chapter, or the next one for a plan).
+- "Coming up in your outline" (`upcomingBeats()`): planned beats from the Plan whose title or description
+  names the character, by name, alias or first name. Read-only.
+- With no goals, a character with a current goal gets a "Start a roadmap" button that copies that text into a
+  new goal (the text fields themselves are left as they are).
 - Editing a step the AI added marks it as yours, so a re-read of that chapter leaves it alone. Changing the
-  status sets `statusBy: 'user'`.
+  status sets `statusBy: 'user'`. The AI never adds planned steps.
 
 ## Plan (story outline)
 

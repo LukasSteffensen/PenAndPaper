@@ -2,11 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Character, FieldSource } from '../../shared/types'
 import { newCharacter, useEntities } from '../entities'
 import { useApp } from '../store'
-import { GoalsPanel } from './GoalsPanel'
-import { GoalsTimeline } from './GoalsTimeline'
+import { CharacterRoadmap } from './CharacterRoadmap'
 import { Icon } from './Icons'
 
-export type SheetTab = 'profile' | 'goals'
+export type SheetTab = 'profile' | 'roadmap'
 
 export function CharactersModule() {
   const characters = useEntities((s) => s.characters)
@@ -15,13 +14,11 @@ export function CharactersModule() {
   const [selectedId, setSelectedId] = useState<string | null>(focusId ?? characters[0]?.id ?? null)
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState<SheetTab>('profile')
-  const [view, setView] = useState<'sheets' | 'timeline'>('sheets')
 
   // Opened from a link elsewhere (e.g. the editor sidebar): show that character.
   useEffect(() => {
     if (!focusId) return
     setSelectedId(focusId)
-    setView('sheets')
     setQuery('')
     useApp.setState({ focusCharacterId: null })
   }, [focusId])
@@ -41,37 +38,12 @@ export function CharactersModule() {
     setSelectedId(c.id)
   }
 
-  const viewSwitch = (
-    <div className="view-switch" role="tablist" aria-label="Characters view">
-      <button role="tab" aria-selected={view === 'sheets'} className={view === 'sheets' ? 'active' : ''} onClick={() => setView('sheets')}>
-        Sheets
-      </button>
-      <button role="tab" aria-selected={view === 'timeline'} className={view === 'timeline' ? 'active' : ''} onClick={() => setView('timeline')}>
-        Goals timeline
-      </button>
-    </div>
-  )
-
-  if (view === 'timeline') {
-    return (
-      <GoalsTimeline
-        header={viewSwitch}
-        onOpen={(id) => {
-          setSelectedId(id)
-          setTab('goals')
-          setView('sheets')
-        }}
-      />
-    )
-  }
-
   return (
     <div className="split-module">
       <aside className="sidebar">
         <header className="sidebar-head">
           <h1 className="book-title">Characters</h1>
           <p className="book-author">{characters.length} in this book</p>
-          {viewSwitch}
           <input
             className="sidebar-search"
             placeholder="Search names, aliases, roles…"
@@ -160,7 +132,7 @@ function CharacterSheet(props: { character: Character; tab: SheetTab; onTab(t: S
     </label>
   )
 
-  const area = (key: 'generalInfo' | 'currentGoal' | 'goalProgress' | 'notes', label: string, placeholder: string, rows: number) => (
+  const area = (key: 'generalInfo' | 'notes', label: string, placeholder: string, rows: number) => (
     <label className="field">
       <span className="field-head">
         {label} <SourceTag source={c.fieldSources[key]} />
@@ -171,7 +143,7 @@ function CharacterSheet(props: { character: Character; tab: SheetTab; onTab(t: S
 
   return (
     <div className="sheet-scroll">
-      <div className="sheet">
+      <div className={`sheet ${tab === 'roadmap' ? 'wide' : ''}`}>
         <header className="sheet-head">
           <span className="avatar large">{initials(c.name)}</span>
           <input
@@ -199,17 +171,13 @@ function CharacterSheet(props: { character: Character; tab: SheetTab; onTab(t: S
           <button role="tab" aria-selected={tab === 'profile'} className={tab === 'profile' ? 'active' : ''} onClick={() => onTab('profile')}>
             Profile
           </button>
-          <button role="tab" aria-selected={tab === 'goals'} className={tab === 'goals' ? 'active' : ''} onClick={() => onTab('goals')}>
-            Goals{c.goals?.length ? <span className="tab-count" aria-hidden="true">{c.goals.length}</span> : null}
+          <button role="tab" aria-selected={tab === 'roadmap'} className={tab === 'roadmap' ? 'active' : ''} onClick={() => onTab('roadmap')}>
+            Roadmap{c.goals?.length ? <span className="tab-count" aria-hidden="true">{c.goals.length}</span> : null}
           </button>
         </div>
 
-        {tab === 'goals' ? (
-          <>
-            {area('currentGoal', 'Current goal', 'What do they want right now?', 3)}
-            {area('goalProgress', 'Goal progress in words', 'Steps taken, setbacks, goals reached or given up…', 3)}
-            <GoalsPanel character={c} />
-          </>
+        {tab === 'roadmap' ? (
+          <CharacterRoadmap character={c} />
         ) : (
           <>
             <div className="field">
