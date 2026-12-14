@@ -60,6 +60,28 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
   hovered, removes the page frame, and toggles OS fullscreen through IPC.
 - The chapter title above the page is editable; Enter or Arrow Down moves into the text.
 
+## Manuscript: book pages and page breaks
+
+`components/PageBreaks.tsx`, `lib/pages.ts`, `settings.page` (`PageLayout` in `shared/types.ts`)
+
+- **Book layout** (default): the page is drawn at its printed size. Millimetres and points become CSS pixels
+  (96 px per inch) times the zoom, and everything scales together, so a page holds the same text at any
+  zoom. `pageMetrics()` turns the settings into sizes and keeps hand-edited values in range.
+- **Presets** (`PAGE_PRESETS`): trade paperback 6 × 9 in (default), digest, royal, A5, B-format, pocket, and
+  double-spaced A4/Letter manuscript. Choosing one sets size, margins, text size, line spacing, paragraph style
+  and justification; the writer can change each afterwards. Editing the size switches the preset to *Custom*.
+- **Page breaks**: `usePagination` measures the line boxes of the chapter heading and every text block
+  (`Range.getClientRects`, grouped into lines by `mergeLines`) and `paginate()` moves each line that doesn't
+  fit completely to the next page, as print would. Each break draws a dashed cut with notches and "Page N" in
+  the margin. It re-measures 150 ms after an edit, on resize (`ResizeObserver`) and when fonts load. The text
+  area gets a `min-height` so the last page shows as a full page.
+- Status bar: "Page X of Y" for the cursor; its tooltip shows the measured characters per full page, and a
+  click opens Settings. Each chapter starts on page 1 (chapters start on a new page in print).
+- Paragraph style (indented first line with no gap and no indent after a heading or scene break, or a blank
+  line between paragraphs) and justification are CSS on `.book-page` only. **Display only**: nothing here
+  changes the document, and the e2e test checks the chapter file is unchanged after switching layouts.
+- **Free layout** (`mode: 'screen'`) is the older look, sized by `editorFontSize` and `editorWidth`.
+
 ## Spelling
 
 `editor/spellcheck.ts`, `editor/spell-client.ts`, `editor/spell.worker.ts`, `editor/rank.ts`, `editor/textblocks.ts`
@@ -122,6 +144,26 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
   `SourceTag` shows "Filled by AI · from <chapter>" only when the last change came from the AI.
 - Names and aliases are fed to the spellchecker as known words.
 - Saved as `characters/<id>.json`; delete moves the file to `characters/.trash/`.
+- The sheet has two tabs, **Profile** and **Goals**. The current goal and goal progress text fields live on
+  the Goals tab, above the goal cards.
+
+### Goals and the goals timeline
+
+`components/GoalsPanel.tsx`, `components/GoalTrack.tsx`, `components/GoalsTimeline.tsx`, `shared/goals.ts`
+
+- `Character.goals` is a list of `CharacterGoal { title, status, statusBy, notes, steps }`. Each `GoalStep`
+  has a kind (`progress`, `setback`, `turn`), a chapter (or none) and `by` (`user` or `ai`).
+- Goal card: title, status (active, reached, given up), the progress track, the steps in book order (kind,
+  text, chapter) and optional notes. Without goals, a character with a current goal gets a "Start tracking"
+  button that copies that text into a new goal (the text fields themselves are left as they are).
+- Progress track (`GoalTrack`): one column per chapter; `goalTrack()` sorts steps by chapter and keeps a
+  running level (+1 progress, -1 setback, 0 turn). Ends with a tick (reached) or a cross (given up).
+  Steps without a chapter, or whose chapter was deleted, are listed but not drawn.
+- Goals timeline: the Characters page switch "Sheets / Goals timeline". Rows are goals grouped by character,
+  columns are chapters (`timelineCol()` makes them wider for short books), filter by status. Clicking a row
+  opens that character's Goals tab. Read-only.
+- Editing a step the AI added marks it as yours, so a re-read of that chapter leaves it alone. Changing the
+  status sets `statusBy: 'user'`.
 
 ## Plan (story outline)
 
@@ -166,9 +208,13 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
 `components/SettingsDialog.tsx`, `AppSettings` in `shared/types.ts`
 
 - **This book** (stored in the meta): title, author, language, word target, custom dictionary words.
-- **Appearance** (app settings): theme (light, sepia, dark via `data-theme`), editor font, size, page width.
+- **Appearance** (app settings): theme (light, sepia, dark via `data-theme`) and editor font.
+- **Writing page** (app settings, `settings.page`): book page or free layout; page size preset, width and
+  height, margins (top, bottom, inside, outside, in mm), text size (pt), line spacing, paragraph style,
+  justification, page breaks on/off and zoom. In free layout: font size and page width in pixels.
 - **Proofing**: spelling on/off, grammar on/off and server URL.
 - **AI reader**: provider (off, Claude, Ollama), mode (manual or end of session), minimum changed words,
   Claude model and key, Ollama URL, model and context size (8k to 64k, default 32k).
 - App settings live in `<userData>/settings.json` and are merged over `DEFAULT_SETTINGS` on load (both in
-  main and in `useApp.init`), so new settings need only a default.
+  main and in `useApp.init`), so new settings need only a default. Nested objects (`ai`, `grammar`, `page`)
+  are merged one level deeper.

@@ -30,6 +30,7 @@ How to update:
 - For text fields (generalInfo, lore content, place description), return the full updated text: keep what is already there and work in the new facts. Keep it concise and factual.
 - location, equipment and currentGoal describe the state at the END of this chapter.
 - goalProgress tracks how far a character has come toward their goals across the book so far: keep the earlier progress and add what this chapter changes (steps taken, setbacks, a goal reached, changed or given up).
+- goals lists a character's goals one by one. For each goal this chapter clearly moves, return it (reuse its id; id null and a short title for a new goal) with one step: a short sentence of what happened toward it in this chapter, and whether it was progress, a setback or a turn. Set status to reached or given-up only when this chapter settles the goal. Set goals to null when no goal moves.
 - Minor characters who are only named in passing don't need an entry.
 - beatsHappened lists ids of outline beats that clearly take place in this chapter.`
 
@@ -70,7 +71,9 @@ async function gatherContext(projectPath: string, chapterId: string) {
       equipment: c.equipment,
       location: c.location,
       currentGoal: c.currentGoal,
-      goalProgress: c.goalProgress ?? ''
+      goalProgress: c.goalProgress ?? '',
+      // Goals with their latest steps only, to keep the read small.
+      goals: (c.goals ?? []).map((g) => ({ id: g.id, title: g.title, status: g.status, recentSteps: g.steps.slice(-3).map((s) => s.text) }))
     })),
     otherCharacters: characters.filter((c) => !fullChars.includes(c)).map((c) => ({ id: c.id, name: c.name, aliases: c.aliases })),
     lore: fullLore.map((l) => ({ id: l.id, title: l.title, category: l.category, content: l.content, tags: l.tags })),

@@ -87,12 +87,41 @@ export interface AiSettings {
   ollamaContext: number
 }
 
+/**
+ * How the writing page looks. Display only: none of this is stored in the book or changes the text.
+ * 'book' shows the chapter on a printed-size page (trim size, margins and font size in print units) with a
+ * cut mark wherever a new page would start. 'screen' is the older free layout using `editorFontSize` and
+ * `editorWidth`.
+ */
+export interface PageLayout {
+  mode: 'book' | 'screen'
+  /** A preset id from PAGE_PRESETS in renderer/lib/pages.ts, or 'custom'. */
+  preset: string
+  widthMm: number
+  heightMm: number
+  marginTopMm: number
+  marginBottomMm: number
+  /** The inner (spine side) margin, shown on the left. */
+  marginInsideMm: number
+  marginOutsideMm: number
+  fontSizePt: number
+  /** Line height as a multiple of the font size. */
+  lineSpacing: number
+  /** 'indent': book style, first line indented and no gap. 'spaced': a blank gap between paragraphs. */
+  paragraphs: 'indent' | 'spaced'
+  justify: boolean
+  /** On-screen zoom in percent. Everything scales together, so the page holds the same text at any zoom. */
+  zoom: number
+  showPageBreaks: boolean
+}
+
 export interface AppSettings {
   ai: AiSettings
   theme: Theme
   editorFont: 'serif' | 'sans' | 'mono'
   editorFontSize: number
   editorWidth: number
+  page: PageLayout
   spellcheck: boolean
   grammar: GrammarSettings
   recentProjects: { path: string; title: string; openedAt: string }[]
@@ -112,6 +141,23 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorFont: 'serif',
   editorFontSize: 18,
   editorWidth: 720,
+  // A US trade paperback (6 × 9 in), the most common size for novels.
+  page: {
+    mode: 'book',
+    preset: 'trade',
+    widthMm: 152.4,
+    heightMm: 228.6,
+    marginTopMm: 20,
+    marginBottomMm: 22,
+    marginInsideMm: 22,
+    marginOutsideMm: 18,
+    fontSizePt: 11,
+    lineSpacing: 1.35,
+    paragraphs: 'indent',
+    justify: true,
+    zoom: 125,
+    showPageBreaks: true
+  },
   spellcheck: true,
   grammar: { enabled: false, serverUrl: 'http://localhost:8081' },
   recentProjects: []
@@ -170,7 +216,36 @@ export interface Character extends EntityBase {
   currentGoal: string
   /** How far they have come toward their goal: steps taken, setbacks, whether it was reached. */
   goalProgress: string
+  /** Goals tracked step by step through the chapters, drawn as a progress track. Older books have none. */
+  goals: CharacterGoal[]
   notes: string
+}
+
+export const GOAL_STATUSES = ['active', 'reached', 'given-up'] as const
+export type GoalStatus = (typeof GOAL_STATUSES)[number]
+export const GOAL_STEP_KINDS = ['progress', 'setback', 'turn'] as const
+/** progress moves the character closer, setback further away, turn changes what the goal is about. */
+export type GoalStepKind = (typeof GOAL_STEP_KINDS)[number]
+
+/** One thing that happened on the way to a goal. */
+export interface GoalStep {
+  id: string
+  text: string
+  kind: GoalStepKind
+  /** The chapter where it happens, or null if it isn't tied to one. */
+  chapterId: string | null
+  /** 'ai' when the AI reader added it from that chapter. A re-read of the chapter replaces only its own steps. */
+  by: 'user' | 'ai'
+}
+
+export interface CharacterGoal {
+  id: string
+  title: string
+  status: GoalStatus
+  /** Who last set the status. The AI never changes a status you set yourself. */
+  statusBy: 'user' | 'ai'
+  notes: string
+  steps: GoalStep[]
 }
 
 export type BeatStatus = 'planned' | 'written' | 'cut'
@@ -228,10 +303,19 @@ export interface AiReadResult {
     location: string | null
     currentGoal: string | null
     goalProgress: string | null
+    goals: AiGoalUpdate[] | null
   }[]
   lore: { id: string | null; title: string; category: LoreCategory; content: string | null; tags: string[] | null }[]
   places: { id: string | null; name: string; description: string | null }[]
   beatsHappened: string[]
+}
+
+/** A goal the AI reader saw move in one chapter: at most one new step, and a status if the chapter settles it. */
+export interface AiGoalUpdate {
+  id: string | null
+  title: string
+  status: GoalStatus | null
+  step: { text: string; kind: GoalStepKind } | null
 }
 
 export interface AiReadResponse {

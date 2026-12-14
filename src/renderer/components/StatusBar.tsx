@@ -6,15 +6,19 @@ import { useAi } from '../ai/runner'
 import { formatUsd } from '../../shared/pricing'
 import { fmt } from './ChapterList'
 import { LANGUAGES } from './SettingsDialog'
+import type { Pagination } from './PageBreaks'
 
 export function StatusBar({
   chapterWords,
   selectedWords,
-  chapterId
+  chapterId,
+  pages
 }: {
   chapterWords: number
   selectedWords: number
   chapterId: string
+  /** Page count in book layout, or null when page breaks are hidden. */
+  pages: Pagination | null
 }) {
   const meta = useApp((s) => s.project!.meta)
   const sessionStart = useApp((s) => s.sessionStartWords)
@@ -22,6 +26,7 @@ export function StatusBar({
   const spellOn = useApp((s) => s.settings.spellcheck)
   const aiOn = useApp((s) => s.settings.ai.provider !== 'off')
   const setModule = useApp((s) => s.setModule)
+  const setSettingsOpen = useApp((s) => s.setSettingsOpen)
   const ai = useAi((s) => s.status)
   const [spellReady, setSpellReady] = useState(spellClient.ready)
   const [grammar, setGrammar] = useState<GrammarStatus>(grammarClient.status)
@@ -44,6 +49,18 @@ export function StatusBar({
         {session >= 0 ? '+' : ''}
         {fmt(session)} this session
       </span>
+      {pages && (
+        <button
+          className="page-count"
+          onClick={() => setSettingsOpen(true)}
+          title={
+            (pages.charsPerPage ? `About ${fmt(pages.charsPerPage)} characters per page with this layout. ` : '') +
+            'Click to change the page size, margins and text size.'
+          }
+        >
+          Page {fmt(pages.current)} of {fmt(pages.pages)}
+        </button>
+      )}
       <span className="toolbar-spacer" />
       <span title="Spelling dictionary">{spellOn ? (spellReady ? lang : `Loading ${lang}…`) : 'Spelling off'}</span>
       {grammar.state !== 'off' && (

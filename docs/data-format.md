@@ -11,7 +11,7 @@ My Book/
                             custom dictionary words, aiPending
   chapters/<id>.json        ChapterFile: { id, doc } where doc is TipTap/ProseMirror JSON
   chapters/.trash/          <id>.<timestamp>.json for deleted chapters
-  characters/<id>.json      Character
+  characters/<id>.json      Character (with its goals and their steps inside)
   plan/<id>.json            PlanSection (an act), with its beats inside
   lore/<id>.json            LoreEntry
   places/<id>.json          Place (x, y are 0..1 fractions of the map image, or null)
