@@ -97,6 +97,9 @@ npm run dist       # build the Windows installer into release/ (run on Windows)
 
 Stack: Electron, React, TypeScript, Vite, TipTap (ProseMirror), nspell (Hunspell), zustand.
 
+Developer documentation (architecture, how each feature works, data format, code rules and recipes) is in
+[`docs/`](docs/README.md); [`CLAUDE.md`](CLAUDE.md) has the short version.
+
 - `electron/` main process: windows, file storage, dialogs, LanguageTool requests
 - `src/shared/` types shared by main and renderer
 - `src/renderer/` the UI; `modules/registry.tsx` lists the sections in the left rail
