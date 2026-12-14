@@ -105,6 +105,11 @@ case-insensitive), and its long text fields (`generalInfo`, `goalProgress`, lore
 - For each field: skip `null`, skip empty strings on existing items, skip values equal to what is there.
 - **Current-state fields** (`location`, `equipment`, `currentGoal`, `goalProgress`) are not overwritten if the
   field was last set by the AI from a *later* chapter. Re-reading chapter 3 must not move a character back.
+- **Goals** (`mergeGoalUpdates` in `shared/goals.ts`): each character may return goal updates with at most one
+  step from this chapter and a status. Goals match by id, then title, else are created. A re-read of a chapter
+  replaces only the AI's own steps from that chapter; your steps are never touched. The status changes only if
+  you haven't set it yourself (`statusBy`) and no step comes from a later chapter. The whole `goals` list is
+  recorded as one `AiChange`, so undo restores it only if you haven't edited the goals since.
 - Lore category is only set on creation.
 - Planned beats listed in `beatsHappened` become `written` and get the chapter linked.
 - **Chapter summary** is written only if it is empty or was last written by the AI. Once the user edits it,
