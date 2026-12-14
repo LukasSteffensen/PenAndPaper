@@ -14,7 +14,8 @@ Read before changing code:
 
 ## The rules that matter most
 
-1. **Never change the writer's text** except by their direct action in the editor.
+1. **Never change the book text. No exceptions.** The AI must never change the book text under any
+   circumstances, and no code may change it on its own (no migration, cleanup or "fix").
 2. **The AI only reads the manuscript.** It never writes, rewrites or suggests changes to it. Keep all four
    guards: no write imports in `electron/ai/`, the schema with no text field, `src/renderer/ai/apply.ts` with
    no chapter access, and the tests in `tests/ai.test.ts` and `tests/smoke.e2e.mjs`. Never loosen those tests.

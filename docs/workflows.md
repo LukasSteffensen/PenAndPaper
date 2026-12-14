@@ -98,8 +98,8 @@ Any new native dialog needs a similar hook so the e2e test can get past it.
 - A checker or highlighter: write a ProseMirror plugin like `editor/spellcheck.ts` with a `PluginKey`, state
   holding a `DecorationSet`, mapping decorations through `tr.mapping` on doc changes, and debounced async work
   in the plugin `view()`. Set `addToHistory: false` on decoration-only transactions so they don't pollute undo.
-- Never change the document from a background process. Changes to the text happen only in direct response
-  to a user action.
+- Never change the book text from code: not from a plugin, a background process, a checker or the AI. Plugins
+  may only add decorations (underlines, highlights) on top of the text.
 
 ## Add a spelling language
 

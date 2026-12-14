@@ -7,9 +7,9 @@ agreeing first. "Should" rules can be broken with a reason written in a comment 
 
 These come first because every code rule below serves them.
 
-1. **The writer's text is sacred.** Nothing but the writer changes the manuscript. No feature may modify
-   chapter text on its own: not the AI, not a migration, not a "fix". Replace and spelling fixes happen only
-   on an explicit click by the user, inside the editor, and can be undone.
+1. **Never change the book text. No exceptions.** The AI must never change the book text under any
+   circumstances. No feature may modify chapter text on its own either: not a migration, not a cleanup, not
+   a "fix". The book text is only ever what the writer wrote.
 2. **The AI only reads.** It fills in the side sections and summaries; it never writes, rewrites, continues,
    critiques or suggests changes to the book. See [ai-reader.md](ai-reader.md) for the four code layers that
    enforce this. Never weaken one of them.
