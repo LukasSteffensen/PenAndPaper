@@ -52,7 +52,7 @@ export function StatusBar({
       {pages && (
         <button
           className="page-count"
-          onClick={() => setSettingsOpen(true)}
+          onClick={() => setSettingsOpen(true, 'page')}
           title={
             (pages.charsPerPage ? `About ${fmt(pages.charsPerPage)} characters per page with this layout. ` : '') +
             'Click to change the page size, margins and text size.'

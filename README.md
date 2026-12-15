@@ -54,6 +54,10 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 - **Autosave** (and Ctrl+S), atomic file writes, deleted chapters go to `chapters/.trash`.
 - **Export** to Markdown, HTML (opens in Word) or plain text.
 - Light, sepia and dark themes; adjustable font, page size, margins, text size, line spacing and zoom.
+- **Modern, calm interface:** one design system everywhere (bundled Inter and Newsreader fonts, warm paper
+  palette, consistent controls and focus rings, gentle motion that respects "reduce motion"), a **Ctrl+K
+  command palette** to jump to any chapter, character, lore entry, place or action, **Ctrl+1…7** for the
+  sections, and empty states that explain what goes on each page. See [docs/design.md](docs/design.md).
 
 ## Roadmap
 
@@ -68,6 +72,7 @@ is unrecognised because the installer isn't code-signed; choose **More info → 
 9. Visual goal progress: a roadmap per character, from what happened to what is planned ✅
 10. Book page layout with page breaks ✅
 11. Ollama context size that adapts to each chapter, for smaller GPUs ✅
+12. Modern UI: design system, command palette, keyboard navigation, redesigned screens ✅
 
 **AI rule:** the AI only *reads* the manuscript. It never writes, rewrites or suggests changes to the book text.
 This is enforced in code:

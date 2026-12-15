@@ -18,7 +18,14 @@ export function MapModule() {
   const { add, update } = useEntities.getState()
   const [image, setImage] = useState<string | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const focusId = useApp((s) => s.focusPlaceId)
+  const [selectedId, setSelectedId] = useState<string | null>(focusId)
+  // Opened from the command palette: show that place.
+  useEffect(() => {
+    if (!focusId) return
+    setSelectedId(focusId)
+    useApp.setState({ focusPlaceId: null })
+  }, [focusId])
   const [placing, setPlacing] = useState<string | 'new' | null>(null)
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 })
   const viewport = useRef<HTMLDivElement>(null)
@@ -121,13 +128,13 @@ export function MapModule() {
             <Icon.plus /> {placing ? 'Click the map to place it (Esc to cancel)' : 'Add place'}
           </button>
           <button className="tool" title="Zoom in" onClick={() => setView((v) => ({ ...v, zoom: Math.min(8, v.zoom * 1.25) }))}>
-            +
+            <Icon.plus />
           </button>
           <button className="tool" title="Zoom out" onClick={() => setView((v) => ({ ...v, zoom: Math.max(0.2, v.zoom / 1.25) }))}>
-            −
+            <Icon.minus />
           </button>
           <button className="tool" title="Fit map to window" onClick={fit}>
-            ⤢
+            <Icon.focus />
           </button>
           <span className="toolbar-spacer" />
           <button onClick={chooseImage}>{image ? 'Replace map image…' : 'Choose map image…'}</button>
@@ -135,6 +142,10 @@ export function MapModule() {
         {error && <p className="error map-error">{error}</p>}
         {image === undefined ? null : image === null ? (
           <div className="plan-empty">
+            <span className="empty-icon">
+              <Icon.map />
+            </span>
+            <h2>Map your world</h2>
             <p>Add an image of your world: a drawing, a scan or a map made in a tool like Inkarnate or Wonderdraft.</p>
             <button className="primary" onClick={chooseImage}>
               Choose map image…

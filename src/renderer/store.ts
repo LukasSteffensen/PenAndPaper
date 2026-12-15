@@ -23,8 +23,15 @@ interface AppState {
   sessionStartWords: number
   focusMode: boolean
   settingsOpen: boolean
+  /** Settings section to scroll to when the dialog opens (e.g. 'page'). */
+  settingsSection: string | null
+  /** The Ctrl+K command palette. */
+  paletteOpen: boolean
   /** Character to show when the Characters page opens. */
   focusCharacterId: string | null
+  /** Lore entry or place to show when the Lore or Map page opens (from the command palette). */
+  focusLoreId: string | null
+  focusPlaceId: string | null
 
   init(): Promise<void>
   updateSettings(patch: Partial<AppSettings>): void
@@ -32,8 +39,11 @@ interface AppState {
   closeProject(): Promise<void>
   setModule(m: ModuleId): void
   openCharacter(id: string): void
+  openLore(id: string): void
+  openPlace(id: string): void
   setFocusMode(on: boolean): void
-  setSettingsOpen(open: boolean): void
+  setSettingsOpen(open: boolean, section?: string): void
+  setPaletteOpen(open: boolean): void
   updateMeta(fn: (m: ProjectMeta) => ProjectMeta): void
   updateChapter(id: string, patch: Partial<ChapterMeta>): void
   selectChapter(id: string): Promise<void>
@@ -90,7 +100,11 @@ export const useApp = create<AppState>((set, get) => {
     sessionStartWords: 0,
     focusMode: false,
     settingsOpen: false,
+    settingsSection: null,
+    paletteOpen: false,
     focusCharacterId: null,
+    focusLoreId: null,
+    focusPlaceId: null,
 
     async init() {
       const raw = await api().settings.get()
@@ -135,8 +149,11 @@ export const useApp = create<AppState>((set, get) => {
 
     setModule: (module) => set({ module }),
     openCharacter: (id) => set({ module: 'characters', focusCharacterId: id }),
+    openLore: (id) => set({ module: 'lore', focusLoreId: id }),
+    openPlace: (id) => set({ module: 'map', focusPlaceId: id }),
     setFocusMode: (focusMode) => set({ focusMode }),
-    setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+    setSettingsOpen: (settingsOpen, section) => set({ settingsOpen, settingsSection: section ?? null }),
+    setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 
     updateMeta(fn) {
       const p = get().project

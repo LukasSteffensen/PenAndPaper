@@ -6,6 +6,7 @@ import { formatUsd } from '../../shared/pricing'
 import { undoRun } from '../ai/apply'
 import { useEntities } from '../entities'
 import { useApp } from '../store'
+import { Icon } from './Icons'
 
 const FIELD_LABEL: Record<string, string> = {
   created: 'Added',
@@ -75,18 +76,33 @@ export function AiModule() {
             The AI only reads your chapters to fill in characters, lore, places, the plan and chapter summaries. It never
             writes, rewrites or comments on your text.
           </p>
+          <span className="ai-guarantee">
+            <Icon.shield /> Your manuscript is read-only to the AI
+          </span>
         </div>
       </header>
 
       {provider === 'off' ? (
         <div className="ai-card">
-          <p>The AI reader is off. Pick Claude or a local Ollama model in Settings to turn it on.</p>
+          <div className="ai-card-head">
+            <span className="empty-icon">
+              <Icon.ai />
+            </span>
+            <h2 className="section-title">The AI reader is off</h2>
+          </div>
+          <p className="muted">Pick Claude or a local Ollama model in Settings to turn it on.</p>
           <button className="primary" onClick={() => setSettingsOpen(true)}>
             Open settings
           </button>
         </div>
       ) : (
         <div className="ai-card">
+          <div className="ai-card-head">
+            <span className="empty-icon">
+              <Icon.ai />
+            </span>
+            <h2 className="section-title">{provider === 'claude' ? 'Claude' : 'Ollama on this PC'}</h2>
+          </div>
           <p className="muted">
             Using {provider === 'claude' ? `Claude (${settings.ai.claudeModel})` : `Ollama (${settings.ai.ollamaModel})`}.{' '}
             {settings.ai.autoMode === 'session'

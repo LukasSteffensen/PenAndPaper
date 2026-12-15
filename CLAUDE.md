@@ -10,6 +10,7 @@ Read before changing code:
 - [docs/ai-reader.md](docs/ai-reader.md): the AI reader in detail, and how its read-only rule is enforced
 - [docs/data-format.md](docs/data-format.md): the book folder format and compatibility rules
 - [docs/guidelines.md](docs/guidelines.md): principles and code rules (the full list)
+- [docs/design.md](docs/design.md): the design system (what "modern" means here, tokens, building blocks)
 - [docs/workflows.md](docs/workflows.md): commands, test hooks, recipes for common changes, PR checklist
 
 ## The rules that matter most

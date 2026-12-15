@@ -92,8 +92,9 @@ These come first because every code rule below serves them.
 - Long lists render in pages (see `OverviewModule`); expensive checks run in a worker or are cached.
 - Icon-only buttons have a `title` (shown as tooltip and used by tests). Use real `<button>`, `<label>` and
   `<input>` elements so keyboard and screen readers work.
-- Use the CSS variables from `styles.css` (`--text`, `--accent`, …) for every colour, and check new UI in all
-  three themes (light, sepia, dark).
+- Use the CSS variables from `styles.css` (`--text`, `--accent`, …) for every colour, and the spacing, radius,
+  shadow and type tokens for every size (see [design.md](design.md)). Check new UI in all three themes
+  (light, sepia, dark).
 - Destructive actions ask first (`confirm(...)`) and say where the item goes ("moved to chapters/.trash").
 
 ## 6. Errors

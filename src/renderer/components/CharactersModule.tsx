@@ -64,7 +64,7 @@ export function CharactersModule() {
               className={`chapter-row ${c.id === selectedId ? 'active' : ''}`}
               onClick={() => setSelectedId(c.id)}
             >
-              <span className="avatar">{initials(c.name)}</span>
+              <span className={`avatar ${avatarTone(c.id)}`}>{initials(c.name)}</span>
               <span className="chapter-title">
                 {c.name || 'Unnamed'}
                 {c.role && <span className="row-sub">{c.role}</span>}
@@ -82,12 +82,23 @@ export function CharactersModule() {
         <CharacterSheet key={selected.id} character={selected} tab={tab} onTab={setTab} onDeleted={() => setSelectedId(null)} />
       ) : (
         <div className="empty-editor">
-          <p>Select a character, or add a new one.</p>
+          <span className="empty-icon">
+            <Icon.characters />
+          </span>
+          <h2>{characters.length ? 'Pick a character' : 'Who is in your story?'}</h2>
+          <p>
+            {characters.length
+              ? 'Choose someone on the left, or add a new character.'
+              : 'Add your cast here, or let the AI reader find them in your chapters.'}
+          </p>
         </div>
       )}
     </div>
   )
 }
+
+/** A stable colour for each character's avatar, picked from the theme's palette by its id. */
+const avatarTone = (id: string) => `tone-${[...id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 6}`
 
 const initials = (name: string) =>
   name
@@ -145,7 +156,7 @@ function CharacterSheet(props: { character: Character; tab: SheetTab; onTab(t: S
     <div className="sheet-scroll">
       <div className={`sheet ${tab === 'roadmap' ? 'wide' : ''}`}>
         <header className="sheet-head">
-          <span className="avatar large">{initials(c.name)}</span>
+          <span className={`avatar large ${avatarTone(c.id)}`}>{initials(c.name)}</span>
           <input
             className="sheet-title"
             value={c.name}

@@ -1,16 +1,27 @@
 // A small wiki of the world: places, factions, history, magic and so on.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { LORE_CATEGORIES, type LoreCategory, type LoreEntry } from '../../shared/types'
 import { newLoreEntry, useEntities } from '../entities'
 import { ChipList, SourceTag } from './CharactersModule'
 import { Icon } from './Icons'
+import { useApp } from '../store'
 
 export function LoreModule() {
   const lore = useEntities((s) => s.lore)
   const { add } = useEntities.getState()
-  const [selectedId, setSelectedId] = useState<string | null>(lore[0]?.id ?? null)
+  const focusId = useApp((s) => s.focusLoreId)
+  const [selectedId, setSelectedId] = useState<string | null>(focusId ?? lore[0]?.id ?? null)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<LoreCategory | 'All'>('All')
+
+  // Opened from the command palette: show that entry.
+  useEffect(() => {
+    if (!focusId) return
+    setSelectedId(focusId)
+    setQuery('')
+    setCategory('All')
+    useApp.setState({ focusLoreId: null })
+  }, [focusId])
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -85,7 +96,15 @@ export function LoreModule() {
         <LoreSheet key={selected.id} entry={selected} onDeleted={() => setSelectedId(null)} />
       ) : (
         <div className="empty-editor">
-          <p>Select an entry, or add a new one.</p>
+          <span className="empty-icon">
+            <Icon.lore />
+          </span>
+          <h2>{lore.length ? 'Pick an entry' : 'Your world’s wiki'}</h2>
+          <p>
+            {lore.length
+              ? 'Choose an entry on the left, or add a new one.'
+              : 'Places, factions, history, magic: everything worth remembering about your world.'}
+          </p>
         </div>
       )}
     </div>

@@ -10,6 +10,7 @@ or database. The only network calls are optional: LanguageTool (grammar), Claude
 | --- | --- |
 | Shell | Electron (main process + sandboxed renderer) |
 | UI | React 19, TypeScript (strict), plain CSS with custom properties |
+| Fonts | Inter and Newsreader (variable), bundled from `@fontsource-variable/*`, no network (see `design.md`) |
 | Editor | TipTap 3 (ProseMirror), with our own plugins for spelling, grammar and search |
 | State | zustand stores (no Redux, no React context for app state) |
 | Spelling | nspell (Hunspell) in a Web Worker, dictionaries from the `dictionary-*` npm packages |

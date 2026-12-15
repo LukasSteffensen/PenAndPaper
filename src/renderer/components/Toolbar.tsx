@@ -65,10 +65,10 @@ export function Toolbar({ editor, chapterId, onFind, notesOpen, onToggleNotes }:
   return (
     <div className="toolbar" role="toolbar">
       <Btn title="Undo (Ctrl+Z)" disabled={!s.canUndo} onClick={() => chain().undo().run()}>
-        ↶
+        <Icon.undo />
       </Btn>
       <Btn title="Redo (Ctrl+Y)" disabled={!s.canRedo} onClick={() => chain().redo().run()}>
-        ↷
+        <Icon.redo />
       </Btn>
       <span className="sep" />
       <select
@@ -88,29 +88,29 @@ export function Toolbar({ editor, chapterId, onFind, notesOpen, onToggleNotes }:
       </select>
       <span className="sep" />
       <Btn title="Bold (Ctrl+B)" active={s.bold} onClick={() => chain().toggleBold().run()}>
-        <b>B</b>
+        <Icon.bold />
       </Btn>
       <Btn title="Italic (Ctrl+I)" active={s.italic} onClick={() => chain().toggleItalic().run()}>
-        <i>I</i>
+        <Icon.italic />
       </Btn>
       <Btn title="Underline (Ctrl+U)" active={s.underline} onClick={() => chain().toggleUnderline().run()}>
-        <u>U</u>
+        <Icon.underline />
       </Btn>
       <Btn title="Strikethrough (Ctrl+Shift+S)" active={s.strike} onClick={() => chain().toggleStrike().run()}>
-        <s>S</s>
+        <Icon.strike />
       </Btn>
       <span className="sep" />
       <Btn title="Quote" active={s.quote} onClick={() => chain().toggleBlockquote().run()}>
-        ❝
+        <Icon.quote />
       </Btn>
       <Btn title="Bulleted list" active={s.bullet} onClick={() => chain().toggleBulletList().run()}>
-        •≡
+        <Icon.bullets />
       </Btn>
       <Btn title="Numbered list" active={s.ordered} onClick={() => chain().toggleOrderedList().run()}>
-        1≡
+        <Icon.numbered />
       </Btn>
       <Btn title="Scene break" onClick={() => chain().setHorizontalRule().run()}>
-        ⁂
+        <Icon.sceneBreak />
       </Btn>
       <span className="sep" />
       {(['left', 'center', 'right', 'justify'] as const).map((a) => (
@@ -121,7 +121,7 @@ export function Toolbar({ editor, chapterId, onFind, notesOpen, onToggleNotes }:
       <span className="toolbar-spacer" />
       <AiChapterButton chapterId={chapterId} variant="tool" />
       <Btn title="Find and replace (Ctrl+F)" onClick={onFind}>
-        ⌕
+        <Icon.search />
       </Btn>
       <Btn title="Chapter summary and notes" active={notesOpen} onClick={onToggleNotes}>
         <Icon.notes />
@@ -147,7 +147,7 @@ function AlignIcon({ align }: { align: 'left' | 'center' | 'right' | 'justify' }
     justify: [[4, 20], [4, 20], [4, 20], [4, 20]]
   }
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
       {lines[align].map(([x1, x2], i) => (
         <line key={i} x1={x1} x2={x2} y1={6 + i * 4} y2={6 + i * 4} />
       ))}

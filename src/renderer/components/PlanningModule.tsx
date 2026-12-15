@@ -53,7 +53,11 @@ export function PlanningModule() {
       </header>
       {sections.length === 0 ? (
         <div className="plan-empty">
-          <p>No outline yet.</p>
+          <span className="empty-icon">
+            <Icon.storyline />
+          </span>
+          <h2>Outline your story</h2>
+          <p>Split the story into parts and beats, then link each beat to the chapter where it happens.</p>
           <button className="primary" onClick={startTemplate}>
             Start with three acts
           </button>
