@@ -89,6 +89,8 @@ try {
   await win.getByTitle('Add chapter').click()
   await win.locator('.chapter-row').nth(1).waitFor()
   assert((await win.locator('.chapter-row').count()) === 2, 'second chapter added')
+  // Wait for the new chapter's editor before typing, so the text can't land in the old one.
+  await win.waitForFunction(() => document.querySelector('.chapter-heading')?.value === 'Chapter 2')
   await win.locator('.ProseMirror').click()
   await win.keyboard.type('The second chapter begins here.')
   if (shots) await shot('3-editor')

@@ -1090,8 +1090,7 @@ kbd {
   gap: 2px;
   padding: 7px var(--sp-3);
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--panel) 85%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--panel);
   flex-wrap: wrap;
 }
 .tool {
