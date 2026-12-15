@@ -22,6 +22,7 @@ import { ContextMenu, type MenuState } from './ContextMenu'
 import { NotesPanel } from './NotesPanel'
 import { PageBreakMarks, usePagination } from './PageBreaks'
 import { pageMetrics } from '../lib/pages'
+import { fontStack } from '../../shared/fonts'
 
 const EMPTY_DOC: DocJSON = { type: 'doc', content: [{ type: 'paragraph' }] }
 const SAVE_DELAY = 800
@@ -225,6 +226,9 @@ function LoadedEditor({ chapterId, projectPath, initial }: { chapterId: string; 
         '--editor-font-size': `${settings.editorFontSize}px`,
         '--editor-width': `${settings.editorWidth}px`
       } as React.CSSProperties)
+  // An imported font (e.g. Literata) goes first; the serif stack (Bookerly first) is the fallback.
+  if (settings.editorFont === 'imported' && settings.importedFont)
+    (style as Record<string, string>)['--editor-family'] = fontStack(settings.importedFont)
   const pageClass = bookMode
     ? `page book-page para-${layout.paragraphs === 'spaced' ? 'spaced' : 'indent'}${layout.justify ? ' justify' : ''}`
     : 'page'

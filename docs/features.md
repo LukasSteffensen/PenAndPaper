@@ -227,7 +227,16 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
 - The dialog has a section index on the left (scroll-spy: the section you are reading is highlighted) and a
   footer with Done. `setSettingsOpen(true, 'page')` opens it at a section (the status bar's page count does).
 - **Appearance** (app settings): theme (light, sepia, dark via `data-theme`), picked from small previews
-  that use each theme's own tokens, and editor font.
+  that use each theme's own tokens, and the manuscript font (below).
+- **Manuscript font** (`settings.editorFont`, `settings.importedFont`): "Bookerly (book serif)" is the default
+  (`serif`); its stack starts with `Bookerly`, then Iowan Old Style, Palatino and Georgia. Bookerly is Amazon's
+  proprietary font, so it is not bundled: it is used when installed on the PC or imported. **Import font…**
+  (`useFonts` in `renderer/fonts.ts`, `electron/fonts.ts`) copies .ttf/.otf/.woff/.woff2 files into
+  `userData/fonts/` after checking the file header and size (20 MB max). Family, weight and style come from the
+  file name (`parseFontFileName` in `shared/fonts.ts`: "Bookerly-BoldItalic.ttf" is Bookerly 700 italic), so a
+  family's files can be imported together. A newly imported family (other than Bookerly, which the serif
+  setting already uses) becomes the manuscript font, set as `editorFont: 'imported'`. Removing a font moves it
+  to `fonts/.trash`. The font only changes how the page looks; page breaks re-measure on their own.
 - **Writing page** (app settings, `settings.page`): book page or free layout; page size preset, width and
   height, margins (top, bottom, inside, outside, in mm), text size (pt), line spacing, paragraph style,
   justification, page breaks on/off and zoom. In free layout: font size and page width in pixels.

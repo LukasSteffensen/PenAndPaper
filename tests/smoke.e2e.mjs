@@ -1,12 +1,18 @@
 // End-to-end smoke test: launches the built Electron app, creates a book, writes text,
 // checks spellcheck underlines, autosave, chapters and the overview. Run with: npm run test:e2e
 import { _electron as electron } from 'playwright'
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 
 const work = mkdtempSync(path.join(tmpdir(), 'pen-e2e-'))
+// A real font file to import, named like a font family's regular style.
+const testFont = path.join(work, 'TestSerif-Regular.woff2')
+copyFileSync(
+  path.resolve('node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2'),
+  testFont
+)
 const shots = process.env.SHOTS_DIR
 const app = await electron.launch({
   // APP_EXEC lets the test run against a packaged build instead of the source folder.
@@ -16,7 +22,8 @@ const app = await electron.launch({
     ...process.env,
     PEN_USER_DATA: path.join(work, 'userdata'),
     PEN_TEST_CREATE_DIR: work,
-    PEN_TEST_MAP_IMAGE: path.resolve('build/icon.png')
+    PEN_TEST_MAP_IMAGE: path.resolve('build/icon.png'),
+    PEN_TEST_FONT_FILES: testFont
   }
 })
 const assert = (cond, msg) => {
@@ -336,6 +343,25 @@ try {
   await win.locator('.sheet-title').waitFor()
   assert((await win.locator('.sheet-title').inputValue()) === 'Mira Dragn', 'command palette opens the character')
   assert((await win.locator('.palette').count()) === 0, 'command palette closes after choosing')
+
+  // Manuscript font: Bookerly comes first by default; an imported font is copied in and used.
+  await rail('Manuscript').click()
+  await win.locator('.ProseMirror').waitFor()
+  const family = () => win.locator('.manuscript-text').evaluate((el) => getComputedStyle(el).fontFamily.replace(/["']/g, ''))
+  assert((await family()).startsWith('Bookerly'), 'the manuscript uses Bookerly first by default')
+  const chBeforeFont = readFileSync(ch2Path, 'utf8')
+  await rail('Settings').click()
+  await win.getByRole('button', { name: 'Import font…' }).click()
+  await win.locator('.chip', { hasText: 'TestSerif' }).waitFor()
+  assert(readdirSync(path.join(work, 'userdata', 'fonts')).includes('TestSerif-Regular.woff2'), 'imported font copied into the app')
+  await win.waitForTimeout(800)
+  const fontSettings = JSON.parse(readFileSync(path.join(work, 'userdata', 'settings.json'), 'utf8'))
+  assert(fontSettings.editorFont === 'imported' && fontSettings.importedFont === 'TestSerif', 'imported font chosen for the manuscript')
+  if (shots) await shot('20-imported-font')
+  await win.getByRole('button', { name: 'Done', exact: true }).click()
+  assert((await family()).startsWith('TestSerif'), 'the manuscript uses the imported font')
+  assert(await win.evaluate(() => document.fonts.check('16px TestSerif')), 'imported font is loaded')
+  assert(readFileSync(ch2Path, 'utf8') === chBeforeFont, 'changing the font does not touch the chapter file')
 
   // Settings + dark theme.
   await rail('Settings').click()

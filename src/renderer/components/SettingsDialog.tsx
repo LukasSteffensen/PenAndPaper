@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FC } from 'react'
 import { api } from '../api'
-import type { PageLayout, SpellLanguage, Theme } from '../../shared/types'
+import type { AppSettings, PageLayout, SpellLanguage, Theme } from '../../shared/types'
 import { OLLAMA_CONTEXT_OPTIONS, normalizeOllamaContext } from '../../shared/ollama'
 import { applyPreset, PAGE_PRESETS } from '../lib/pages'
 import { grammarClient, type GrammarStatus } from '../editor/grammar'
@@ -8,6 +8,8 @@ import { spellClient } from '../editor/spell-client'
 import { useApp } from '../store'
 import { Modal } from './Modal'
 import { Icon } from './Icons'
+import { useFonts } from '../fonts'
+import { fontFamilies, type ImportedFont } from '../../shared/fonts'
 
 export const LANGUAGES: { id: SpellLanguage; label: string }[] = [
   { id: 'en-US', label: 'English (US)' },
@@ -165,17 +167,7 @@ export function SettingsDialog() {
                 ))}
               </div>
             </div>
-            <label className="field">
-              <span>Editor font</span>
-              <select
-                value={settings.editorFont}
-                onChange={(e) => updateSettings({ editorFont: e.target.value as typeof settings.editorFont })}
-              >
-                <option value="serif">Serif</option>
-                <option value="sans">Sans-serif</option>
-                <option value="mono">Typewriter</option>
-              </select>
-            </label>
+            <EditorFontField />
           </section>
 
           <PageSettings />
@@ -601,4 +593,86 @@ function PageSettings() {
       )}
     </section>
   )
+}
+
+/** Manuscript font: Bookerly-first serif, sans, typewriter, or a font the writer imported. */
+function EditorFontField() {
+  const { settings, updateSettings } = useApp()
+  const { fonts, error, importFonts, remove } = useFonts()
+  const families = fontFamilies(fonts)
+  const value = settings.editorFont === 'imported' ? `imported:${settings.importedFont}` : settings.editorFont
+  const hasBookerly = families.some((f) => f.toLowerCase() === 'bookerly')
+
+  const onImport = async () => {
+    const added = await importFonts()
+    // Use a newly imported font right away, unless it is Bookerly, which the serif setting already uses.
+    const pick = added.find((f) => f.toLowerCase() !== 'bookerly')
+    if (pick) updateSettings({ editorFont: 'imported', importedFont: pick })
+  }
+
+  return (
+    <>
+      <label className="field">
+        <span>Manuscript font</span>
+        <select
+          value={value}
+          onChange={(e) => {
+            const v = e.target.value
+            if (v.startsWith('imported:')) updateSettings({ editorFont: 'imported', importedFont: v.slice(9) })
+            else updateSettings({ editorFont: v as AppSettings['editorFont'] })
+          }}
+        >
+          <option value="serif">Bookerly (book serif)</option>
+          <option value="sans">Sans-serif</option>
+          <option value="mono">Typewriter</option>
+          {families
+            .filter((f) => f.toLowerCase() !== 'bookerly')
+            .map((f) => (
+              <option key={f} value={`imported:${f}`}>
+                {f} (imported)
+              </option>
+            ))}
+          {settings.editorFont === 'imported' && !families.includes(settings.importedFont) && (
+            <option value={value}>{settings.importedFont} (missing, using the book serif)</option>
+          )}
+        </select>
+        <p className="hint">
+          {hasBookerly
+            ? 'Bookerly is imported, so the book serif uses it.'
+            : 'Bookerly is Amazon’s font, so it can’t come with the app. The book serif uses it when it is installed on this PC or imported below; until then it uses Palatino or Georgia.'}
+        </p>
+      </label>
+      <div className="field">
+        <span>Imported fonts</span>
+        {fonts.length > 0 && (
+          <div className="chips">
+            {fonts.map((f) => (
+              <span className="chip" key={f.file} title={f.file}>
+                {f.family} {styleLabel(f)}
+                <button title={`Remove ${f.file}`} onClick={() => remove(f.file)}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="row-gap">
+          <button className="sm" onClick={onImport}>
+            Import font…
+          </button>
+        </div>
+        <p className="hint">
+          Pick .ttf, .otf, .woff or .woff2 files (all styles at once: regular, italic, bold). They are copied into the
+          app, work offline and are used for every book. Only the look of the page changes, never your text.
+        </p>
+        {error && <p className="hint error">{error}</p>}
+      </div>
+    </>
+  )
+}
+
+const styleLabel = (f: ImportedFont) => {
+  const w = f.weight === 400 ? '' : f.weight === 700 ? 'Bold' : String(f.weight)
+  const label = [w, f.style === 'italic' ? 'Italic' : ''].filter(Boolean).join(' ')
+  return label || 'Regular'
 }

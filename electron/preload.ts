@@ -36,6 +36,12 @@ const api: PenApi = {
   dictionary: {
     load: (lang) => ipcRenderer.invoke('dictionary:load', lang)
   },
+  fonts: {
+    list: () => ipcRenderer.invoke('fonts:list'),
+    import: () => ipcRenderer.invoke('fonts:import'),
+    read: (file) => ipcRenderer.invoke('fonts:read', file),
+    remove: (file) => ipcRenderer.invoke('fonts:remove', file)
+  },
   grammar: {
     check: (url, text, language) => ipcRenderer.invoke('grammar:check', url, text, language)
   },

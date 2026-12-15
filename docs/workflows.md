@@ -34,6 +34,7 @@ Set `SHOTS_DIR=/some/dir` to save screenshots of each step.
 | `PEN_USER_DATA` | Use this folder for settings and the key instead of the real userData |
 | `PEN_TEST_CREATE_DIR` | "Create book" skips the folder dialog and creates the book here |
 | `PEN_TEST_MAP_IMAGE` | "Choose map image" skips the dialog and uses this file |
+| `PEN_TEST_FONT_FILES` | "Import font" skips the dialog and imports these files (separated by `path.delimiter`) |
 | `PEN_TEST_CLAUDE_KEY` | Use this Claude key instead of the stored one |
 | `APP_EXEC` | Run the e2e test against a packaged executable |
 | `CI_HEADLESS` | Software GL flags for Electron in CI |

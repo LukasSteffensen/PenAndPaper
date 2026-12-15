@@ -79,6 +79,9 @@ build/                    App icons for electron-builder
   process with `net.fetch` or the Anthropic SDK, never from the renderer.
 - Navigation away from the app is blocked (`will-navigate`) and `window.open` links go to the system browser.
 - The Claude API key is stored encrypted with `safeStorage` (DPAPI on Windows) in `userData/claude-key.bin`.
+- Imported manuscript fonts live in `userData/fonts/` (`electron/fonts.ts`). The renderer gets their bytes
+  over IPC (`fonts:read`, by a name from the folder listing only) and registers them with the `FontFace` API,
+  so the CSP needs no new font source.
   The renderer can only ask *whether* a key exists and set or clear it; it never reads it back.
 - File paths and ids from the renderer are validated in the main process: ids must match
   `/^[A-Za-z0-9_-]+$/`, entity kinds must be in the known list (`project-store.ts`).

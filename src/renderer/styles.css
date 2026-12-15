@@ -1174,7 +1174,11 @@ kbd {
   min-height: 70vh;
 }
 .font-serif {
-  --editor-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+  --editor-family: 'Bookerly', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
+}
+/* Imported fonts get their stack inline (ChapterEditor); this is only the fallback. */
+.font-imported {
+  --editor-family: 'Bookerly', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, 'Times New Roman', serif;
 }
 .font-sans {
   --editor-family: 'Segoe UI', system-ui, sans-serif;

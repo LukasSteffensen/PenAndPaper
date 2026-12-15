@@ -1,4 +1,5 @@
 import type { TokenUsage } from './pricing'
+import type { ImportedFont } from './fonts'
 // Types shared between the Electron main process and the renderer.
 
 /** A TipTap / ProseMirror JSON document. */
@@ -121,7 +122,10 @@ export interface PageLayout {
 export interface AppSettings {
   ai: AiSettings
   theme: Theme
-  editorFont: 'serif' | 'sans' | 'mono'
+  /** 'serif' uses Bookerly when it is installed or imported, then other book serifs. 'imported' uses importedFont. */
+  editorFont: 'serif' | 'sans' | 'mono' | 'imported'
+  /** Family name of an imported font (see `fonts` in PenApi), used when editorFont is 'imported'. */
+  importedFont: string
   editorFontSize: number
   editorWidth: number
   page: PageLayout
@@ -142,6 +146,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   theme: 'light',
   editorFont: 'serif',
+  importedFont: '',
   editorFontSize: 18,
   editorWidth: 720,
   // A US trade paperback (6 × 9 in), the most common size for novels.
@@ -406,6 +411,15 @@ export interface PenApi {
   }
   dictionary: {
     load(lang: SpellLanguage): Promise<{ aff: string; dic: string }>
+  }
+  fonts: {
+    /** Fonts imported for the manuscript, stored in the app's data folder (not in the book). */
+    list(): Promise<ImportedFont[]>
+    /** Lets the user pick font files and copies them in. Null if cancelled. */
+    import(): Promise<ImportedFont[] | null>
+    read(file: string): Promise<Uint8Array>
+    /** Moves the font to fonts/.trash. */
+    remove(file: string): Promise<ImportedFont[]>
   }
   grammar: {
     check(serverUrl: string, text: string, language: string): Promise<GrammarResult>
