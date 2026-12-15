@@ -61,14 +61,20 @@ export function OverviewModule() {
         </div>
         <div className="status-summary">
           {byStatus.map(({ s, n }) => (
-            <span key={s} className="status-pill">
-              <span className={`status-dot ${s}`} /> {STATUS_LABEL[s]} {n}
-            </span>
+            <button
+              key={s}
+              className={`status-pill ${filter === s ? 'active' : ''}`}
+              aria-pressed={filter === s}
+              title={filter === s ? 'Show all chapters' : `Show only ${STATUS_LABEL[s].toLowerCase()} chapters`}
+              onClick={() => setFilter(filter === s ? 'all' : s)}
+            >
+              <span className={`status-dot ${s}`} /> {STATUS_LABEL[s]} <strong>{n}</strong>
+            </button>
           ))}
         </div>
       </header>
       <div className="overview-filters">
-        <input placeholder="Search titles and summaries…" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" placeholder="Search titles and summaries…" value={query} onChange={(e) => setQuery(e.target.value)} />
         <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
           <option value="all">All chapters</option>
           {STATUSES.map((s) => (
@@ -88,7 +94,7 @@ export function OverviewModule() {
         {shown.slice(0, visible).map(({ c, index: i }) => (
           <article
             key={c.id}
-            className={`chapter-card ${dragFrom === c.id ? 'dragging' : ''}`}
+            className={`chapter-card status-${c.status} ${dragFrom === c.id ? 'dragging' : ''}`}
             draggable
             onDragStart={() => setDragFrom(c.id)}
             onDragEnd={() => setDragFrom(null)}
@@ -106,6 +112,7 @@ export function OverviewModule() {
                 value={c.title}
                 onChange={(e) => updateChapter(c.id, { title: e.target.value })}
               />
+              <span className="card-words">{fmt(c.wordCount)} words</span>
             </header>
             <textarea
               className="card-summary"
@@ -125,10 +132,9 @@ export function OverviewModule() {
                   </option>
                 ))}
               </select>
-              <span className="muted">{fmt(c.wordCount)} words</span>
               <AiChapterButton chapterId={c.id} variant="link" />
               <button className="link" onClick={() => selectChapter(c.id)}>
-                Write →
+                Write <Icon.arrowRight />
               </button>
             </footer>
           </article>

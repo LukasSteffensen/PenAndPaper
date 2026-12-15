@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type FC } from 'react'
 import { api } from '../api'
-import type { PageLayout, SpellLanguage, Theme } from '../../shared/types'
+import type { AppSettings, PageLayout, SpellLanguage, Theme } from '../../shared/types'
 import { OLLAMA_CONTEXT_OPTIONS, normalizeOllamaContext } from '../../shared/ollama'
 import { applyPreset, PAGE_PRESETS } from '../lib/pages'
 import { grammarClient, type GrammarStatus } from '../editor/grammar'
 import { spellClient } from '../editor/spell-client'
 import { useApp } from '../store'
 import { Modal } from './Modal'
+import { Icon } from './Icons'
+import { useFonts } from '../fonts'
+import { fontFamilies, type ImportedFont } from '../../shared/fonts'
 
 export const LANGUAGES: { id: SpellLanguage; label: string }[] = [
   { id: 'en-US', label: 'English (US)' },
@@ -24,8 +27,42 @@ const CONTEXT_LABELS: Record<number, string> = {
 }
 const LOCAL_LT = 'http://localhost:8081'
 
+const THEMES: { id: Theme; label: string }[] = [
+  { id: 'light', label: 'Light' },
+  { id: 'sepia', label: 'Sepia' },
+  { id: 'dark', label: 'Dark' }
+]
+
 export function SettingsDialog() {
-  const { settings, updateSettings, setSettingsOpen, project, updateMeta } = useApp()
+  const { settings, updateSettings, setSettingsOpen, project, updateMeta, settingsSection } = useApp()
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const sections: { id: string; label: string; icon: FC }[] = [
+    ...(project ? [{ id: 'book', label: 'This book', icon: Icon.lore }] : []),
+    { id: 'appearance', label: 'Appearance', icon: Icon.palette },
+    { id: 'page', label: 'Writing page', icon: Icon.page },
+    { id: 'proofing', label: 'Proofing', icon: Icon.check },
+    { id: 'ai', label: 'AI reader', icon: Icon.ai }
+  ]
+  const [current, setCurrent] = useState(settingsSection ?? sections[0]!.id)
+  const jump = (id: string, smooth = true) => {
+    const body = bodyRef.current
+    const el = body?.querySelector<HTMLElement>(`#settings-${id}`)
+    if (body && el) body.scrollTo({ top: el.offsetTop, behavior: smooth ? 'smooth' : 'instant' })
+    setCurrent(id)
+  }
+  useEffect(() => {
+    if (settingsSection) jump(settingsSection, false)
+  }, [])
+  // Highlight the section being read in the index on the left.
+  const onScroll = () => {
+    const body = bodyRef.current
+    if (!body) return
+    const els = [...body.querySelectorAll<HTMLElement>('.settings-section')]
+    const top = body.scrollTop + 60
+    const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 4
+    const hit = atEnd ? els[els.length - 1] : els.filter((el) => el.offsetTop <= top).pop()
+    if (hit) setCurrent(hit.id.replace('settings-', ''))
+  }
   const [grammarStatus, setGrammarStatus] = useState<GrammarStatus>(grammarClient.status)
   useEffect(() => grammarClient.onStatus(setGrammarStatus), [])
   const close = () => setSettingsOpen(false)
@@ -34,171 +71,188 @@ export function SettingsDialog() {
     settings.grammar.serverUrl === PUBLIC_LT ? 'public' : settings.grammar.serverUrl === LOCAL_LT ? 'local' : 'custom'
 
   return (
-    <Modal title="Settings" onClose={close}>
-      {meta && (
-        <section className="settings-section">
-          <h3>This book</h3>
-          <label className="field">
-            <span>Title</span>
-            <input value={meta.title} onChange={(e) => updateMeta((m) => ({ ...m, title: e.target.value }))} />
-          </label>
-          <label className="field">
-            <span>Author</span>
-            <input value={meta.author} onChange={(e) => updateMeta((m) => ({ ...m, author: e.target.value }))} />
-          </label>
-          <label className="field">
-            <span>Word goal</span>
-            <input
-              type="number"
-              min={0}
-              step={1000}
-              value={meta.wordTarget}
-              onChange={(e) => updateMeta((m) => ({ ...m, wordTarget: Math.max(0, Number(e.target.value) || 0) }))}
-            />
-          </label>
-          <label className="field">
-            <span>Language</span>
-            <select
-              value={meta.language}
-              onChange={(e) => updateMeta((m) => ({ ...m, language: e.target.value as SpellLanguage }))}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="field">
-            <span>Book dictionary</span>
-            {meta.customWords.length === 0 ? (
-              <p className="hint">No words yet. Right-click an underlined name and choose "Add to dictionary".</p>
-            ) : (
-              <div className="chips">
-                {meta.customWords.map((w) => (
-                  <span className="chip" key={w}>
-                    {w}
-                    <button
-                      aria-label={`Remove ${w}`}
-                      onClick={() => {
-                        updateMeta((m) => ({ ...m, customWords: m.customWords.filter((x) => x !== w) }))
-                        spellClient.removeWords([w])
-                      }}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      <section className="settings-section">
-        <h3>Appearance</h3>
-        <label className="field">
-          <span>Theme</span>
-          <select value={settings.theme} onChange={(e) => updateSettings({ theme: e.target.value as Theme })}>
-            <option value="light">Light</option>
-            <option value="sepia">Sepia</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>Editor font</span>
-          <select
-            value={settings.editorFont}
-            onChange={(e) => updateSettings({ editorFont: e.target.value as typeof settings.editorFont })}
-          >
-            <option value="serif">Serif</option>
-            <option value="sans">Sans-serif</option>
-            <option value="mono">Typewriter</option>
-          </select>
-        </label>
-      </section>
-
-      <PageSettings />
-
-      <section className="settings-section">
-        <h3>Proofing</h3>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={settings.spellcheck}
-            onChange={(e) => updateSettings({ spellcheck: e.target.checked })}
-          />
-          Underline spelling mistakes (Hunspell, works offline)
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={settings.grammar.enabled}
-            onChange={(e) => updateSettings({ grammar: { ...settings.grammar, enabled: e.target.checked } })}
-          />
-          Check grammar and style with LanguageTool
-        </label>
-        {settings.grammar.enabled && (
-          <>
-            <label className="field">
-              <span>LanguageTool server</span>
-              <select
-                value={preset}
-                onChange={(e) => {
-                  const v = e.target.value
-                  const url = v === 'public' ? PUBLIC_LT : v === 'local' ? LOCAL_LT : settings.grammar.serverUrl
-                  updateSettings({ grammar: { ...settings.grammar, serverUrl: url } })
-                }}
-              >
-                <option value="local">Local server on this PC (private)</option>
-                <option value="public">Public LanguageTool server (sends text online)</option>
-                <option value="custom">Custom URL</option>
-              </select>
-            </label>
-            {preset === 'custom' && (
+    <Modal title="Settings" onClose={close} wide raw>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings sections">
+          {sections.map((sec) => (
+            <button key={sec.id} className={current === sec.id ? 'active' : ''} onClick={() => jump(sec.id)}>
+              <sec.icon /> {sec.label}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-body" ref={bodyRef} onScroll={onScroll}>
+          {meta && (
+            <section className="settings-section" id="settings-book">
+              <h3>This book</h3>
               <label className="field">
-                <span>Server URL</span>
+                <span>Title</span>
+                <input value={meta.title} onChange={(e) => updateMeta((m) => ({ ...m, title: e.target.value }))} />
+              </label>
+              <label className="field">
+                <span>Author</span>
+                <input value={meta.author} onChange={(e) => updateMeta((m) => ({ ...m, author: e.target.value }))} />
+              </label>
+              <label className="field">
+                <span>Word goal</span>
                 <input
-                  value={settings.grammar.serverUrl}
-                  onChange={(e) => updateSettings({ grammar: { ...settings.grammar, serverUrl: e.target.value } })}
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={meta.wordTarget}
+                  onChange={(e) => updateMeta((m) => ({ ...m, wordTarget: Math.max(0, Number(e.target.value) || 0) }))}
                 />
               </label>
-            )}
-            {preset === 'local' && (
-              <p className="hint">
-                Run LanguageTool on this PC, for example with Docker:{' '}
-                <code>docker run -d -p 8081:8010 erikvl87/languagetool</code>, or with Java:{' '}
-                <code>java -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081</code>. Your text
-                never leaves your computer.
-              </p>
-            )}
-            {preset === 'public' && (
-              <p className="hint">
-                Paragraphs you change are sent to languagetool.org for checking (free tier, rate limited). Use a local
-                server if your manuscript must stay private.
-              </p>
-            )}
-            <p className={`hint ${grammarStatus.state === 'error' ? 'error' : ''}`}>
-              Status:{' '}
-              {grammarStatus.state === 'error'
-                ? `Can't reach the server (${grammarStatus.message})`
-                : grammarStatus.state === 'checking'
-                  ? 'Checking…'
-                  : grammarStatus.state === 'ok'
-                    ? 'Connected'
-                    : 'Off'}
-            </p>
-          </>
-        )}
-      </section>
+              <label className="field">
+                <span>Language</span>
+                <select
+                  value={meta.language}
+                  onChange={(e) => updateMeta((m) => ({ ...m, language: e.target.value as SpellLanguage }))}
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="field">
+                <span>Book dictionary</span>
+                {meta.customWords.length === 0 ? (
+                  <p className="hint">No words yet. Right-click an underlined name and choose "Add to dictionary".</p>
+                ) : (
+                  <div className="chips">
+                    {meta.customWords.map((w) => (
+                      <span className="chip" key={w}>
+                        {w}
+                        <button
+                          aria-label={`Remove ${w}`}
+                          onClick={() => {
+                            updateMeta((m) => ({ ...m, customWords: m.customWords.filter((x) => x !== w) }))
+                            spellClient.removeWords([w])
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
-      <AiSettingsSection />
+          <section className="settings-section" id="settings-appearance">
+            <h3>Appearance</h3>
+            <div className="field">
+              <span>Theme</span>
+              <div className="theme-picker" role="radiogroup" aria-label="Theme">
+                {THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    role="radio"
+                    aria-checked={settings.theme === t.id}
+                    className={`theme-option ${settings.theme === t.id ? 'active' : ''}`}
+                    onClick={() => updateSettings({ theme: t.id })}
+                  >
+                    <span className="theme-preview" data-theme={t.id} aria-hidden="true">
+                      <span className="tp-rail" />
+                      <span className="tp-page">
+                        <span className="tp-line accent" />
+                        <span className="tp-line" />
+                        <span className="tp-line short" />
+                      </span>
+                    </span>
+                    <span className="theme-label">{t.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <EditorFontField />
+          </section>
 
-      <div className="modal-actions">
+          <PageSettings />
+
+          <section className="settings-section" id="settings-proofing">
+            <h3>Proofing</h3>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={settings.spellcheck}
+                onChange={(e) => updateSettings({ spellcheck: e.target.checked })}
+              />
+              Underline spelling mistakes (Hunspell, works offline)
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={settings.grammar.enabled}
+                onChange={(e) => updateSettings({ grammar: { ...settings.grammar, enabled: e.target.checked } })}
+              />
+              Check grammar and style with LanguageTool
+            </label>
+            {settings.grammar.enabled && (
+              <>
+                <label className="field">
+                  <span>LanguageTool server</span>
+                  <select
+                    value={preset}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      const url = v === 'public' ? PUBLIC_LT : v === 'local' ? LOCAL_LT : settings.grammar.serverUrl
+                      updateSettings({ grammar: { ...settings.grammar, serverUrl: url } })
+                    }}
+                  >
+                    <option value="local">Local server on this PC (private)</option>
+                    <option value="public">Public LanguageTool server (sends text online)</option>
+                    <option value="custom">Custom URL</option>
+                  </select>
+                </label>
+                {preset === 'custom' && (
+                  <label className="field">
+                    <span>Server URL</span>
+                    <input
+                      value={settings.grammar.serverUrl}
+                      onChange={(e) => updateSettings({ grammar: { ...settings.grammar, serverUrl: e.target.value } })}
+                    />
+                  </label>
+                )}
+                {preset === 'local' && (
+                  <p className="hint">
+                    Run LanguageTool on this PC, for example with Docker:{' '}
+                    <code>docker run -d -p 8081:8010 erikvl87/languagetool</code>, or with Java:{' '}
+                    <code>java -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081</code>. Your text
+                    never leaves your computer.
+                  </p>
+                )}
+                {preset === 'public' && (
+                  <p className="hint">
+                    Paragraphs you change are sent to languagetool.org for checking (free tier, rate limited). Use a local
+                    server if your manuscript must stay private.
+                  </p>
+                )}
+                <p className={`hint ${grammarStatus.state === 'error' ? 'error' : ''}`}>
+                  Status:{' '}
+                  {grammarStatus.state === 'error'
+                    ? `Can't reach the server (${grammarStatus.message})`
+                    : grammarStatus.state === 'checking'
+                      ? 'Checking…'
+                      : grammarStatus.state === 'ok'
+                        ? 'Connected'
+                        : 'Off'}
+                </p>
+              </>
+            )}
+          </section>
+
+          <AiSettingsSection />
+        </div>
+      </div>
+      <footer className="modal-footer">
+        <span className="hint">Changes are saved as you make them.</span>
         <button className="primary" onClick={close}>
           Done
         </button>
-      </div>
+      </footer>
     </Modal>
   )
 }
@@ -214,7 +268,7 @@ function AiSettingsSection() {
   }, [])
 
   return (
-    <section className="settings-section">
+    <section className="settings-section" id="settings-ai">
       <h3>AI reader</h3>
       <p className="hint" style={{ marginTop: 0, marginBottom: 10 }}>
         Reads your chapters and fills in characters, lore, places, the plan and chapter summaries. It never writes or
@@ -382,7 +436,7 @@ function PageSettings() {
   const set = (patch: Partial<PageLayout>) => updateSettings({ page: { ...page, ...patch } })
 
   return (
-    <section className="settings-section">
+    <section className="settings-section" id="settings-page">
       <h3>Writing page</h3>
       <label className="field">
         <span>Layout</span>
@@ -539,4 +593,86 @@ function PageSettings() {
       )}
     </section>
   )
+}
+
+/** Manuscript font: Bookerly-first serif, sans, typewriter, or a font the writer imported. */
+function EditorFontField() {
+  const { settings, updateSettings } = useApp()
+  const { fonts, error, importFonts, remove } = useFonts()
+  const families = fontFamilies(fonts)
+  const value = settings.editorFont === 'imported' ? `imported:${settings.importedFont}` : settings.editorFont
+  const hasBookerly = families.some((f) => f.toLowerCase() === 'bookerly')
+
+  const onImport = async () => {
+    const added = await importFonts()
+    // Use a newly imported font right away, unless it is Bookerly, which the serif setting already uses.
+    const pick = added.find((f) => f.toLowerCase() !== 'bookerly')
+    if (pick) updateSettings({ editorFont: 'imported', importedFont: pick })
+  }
+
+  return (
+    <>
+      <label className="field">
+        <span>Manuscript font</span>
+        <select
+          value={value}
+          onChange={(e) => {
+            const v = e.target.value
+            if (v.startsWith('imported:')) updateSettings({ editorFont: 'imported', importedFont: v.slice(9) })
+            else updateSettings({ editorFont: v as AppSettings['editorFont'] })
+          }}
+        >
+          <option value="serif">Bookerly (book serif)</option>
+          <option value="sans">Sans-serif</option>
+          <option value="mono">Typewriter</option>
+          {families
+            .filter((f) => f.toLowerCase() !== 'bookerly')
+            .map((f) => (
+              <option key={f} value={`imported:${f}`}>
+                {f} (imported)
+              </option>
+            ))}
+          {settings.editorFont === 'imported' && !families.includes(settings.importedFont) && (
+            <option value={value}>{settings.importedFont} (missing, using the book serif)</option>
+          )}
+        </select>
+        <p className="hint">
+          {hasBookerly
+            ? 'Bookerly is imported, so the book serif uses it.'
+            : 'Bookerly is Amazon’s font, so it can’t come with the app. The book serif uses it when it is installed on this PC or imported below; until then it uses Palatino or Georgia.'}
+        </p>
+      </label>
+      <div className="field">
+        <span>Imported fonts</span>
+        {fonts.length > 0 && (
+          <div className="chips">
+            {fonts.map((f) => (
+              <span className="chip" key={f.file} title={f.file}>
+                {f.family} {styleLabel(f)}
+                <button title={`Remove ${f.file}`} onClick={() => remove(f.file)}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="row-gap">
+          <button className="sm" onClick={onImport}>
+            Import font…
+          </button>
+        </div>
+        <p className="hint">
+          Pick .ttf, .otf, .woff or .woff2 files (all styles at once: regular, italic, bold). They are copied into the
+          app, work offline and are used for every book. Only the look of the page changes, never your text.
+        </p>
+        {error && <p className="hint error">{error}</p>}
+      </div>
+    </>
+  )
+}
+
+const styleLabel = (f: ImportedFont) => {
+  const w = f.weight === 400 ? '' : f.weight === 700 ? 'Bold' : String(f.weight)
+  const label = [w, f.style === 'italic' ? 'Italic' : ''].filter(Boolean).join(' ')
+  return label || 'Regular'
 }

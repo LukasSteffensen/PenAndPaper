@@ -34,6 +34,7 @@ Set `SHOTS_DIR=/some/dir` to save screenshots of each step.
 | `PEN_USER_DATA` | Use this folder for settings and the key instead of the real userData |
 | `PEN_TEST_CREATE_DIR` | "Create book" skips the folder dialog and creates the book here |
 | `PEN_TEST_MAP_IMAGE` | "Choose map image" skips the dialog and uses this file |
+| `PEN_TEST_FONT_FILES` | "Import font" skips the dialog and imports these files (separated by `path.delimiter`) |
 | `PEN_TEST_CLAUDE_KEY` | Use this Claude key instead of the stored one |
 | `APP_EXEC` | Run the e2e test against a packaged executable |
 | `CI_HEADLESS` | Software GL flags for Electron in CI |
@@ -76,8 +77,11 @@ Any new native dialog needs a similar hook so the e2e test can get past it.
 2. Add an icon to `Icons.tsx` if needed.
 3. Add the id to `ModuleId` and an entry to `MODULES` in `modules/registry.tsx` (order = rail order).
    `comingSoon: true` with `ComingSoon` shows a placeholder.
-4. Styles go in `styles.css` under a `/* ---------- Things ---------- */` heading, using theme variables.
-5. Add an e2e step that opens it (`win.getByTitle('<label>')`) and does the main action.
+4. Styles go in `styles.css` under a `/* ---------- Things ---------- */` heading, using the tokens from
+   [design.md](design.md). Reuse the building blocks (`overview-head` page header, `sidebar`, `sheet`,
+   `empty-editor` with an `empty-icon`) before adding new ones.
+5. Add it to the command palette if it has items worth jumping to (`CommandPalette.tsx`).
+6. Add an e2e step that opens it (`rail('<label>')`) and does the main action.
 
 ## Add a book-level setting (travels with the book)
 

@@ -1,6 +1,7 @@
 import { useApp } from '../store'
 import { ChapterEditor } from './ChapterEditor'
 import { ChapterList } from './ChapterList'
+import { Icon } from './Icons'
 
 export function ManuscriptModule() {
   const activeChapterId = useApp((s) => s.activeChapterId)
@@ -15,7 +16,11 @@ export function ManuscriptModule() {
         <ChapterEditor key={`${activeChapterId}:${language}`} chapterId={activeChapterId} />
       ) : (
         <div className="empty-editor">
-          <p>Select a chapter on the left, or add a new one.</p>
+          <span className="empty-icon">
+            <Icon.manuscript />
+          </span>
+          <h2>Pick a chapter</h2>
+          <p>Choose a chapter on the left, or add a new one to start writing.</p>
         </div>
       )}
     </div>

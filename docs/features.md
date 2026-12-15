@@ -13,7 +13,10 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
 - **Open**: pick the `pen-and-paper.json` file (anything else is rejected) or click a recent book.
   `openProject()` accepts either the folder or the file, and runs `normalizeMeta()` so older or hand-edited
   files load.
-- **Recent books**: `settings.recentProjects` (last 10). A recent entry that fails to open is removed.
+- **Recent books** ("Your books"): `settings.recentProjects` (last 10), shown with a small cover. A recent
+  entry that fails to open is removed.
+- Layout: the brand and what the app does on the left, the create form and your books in a card on the right
+  (stacked on narrow windows).
 - **Close book**: rail button → `useApp.closeProject()` (flush, cancel AI reads, back to Welcome).
 
 ## Workspace and modules
@@ -21,9 +24,17 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
 `components/Workspace.tsx`, `modules/registry.tsx`
 
 - The left rail lists `MODULES`: Manuscript, Chapter overview, Characters, Plan, Map, Lore, AI reader,
-  then Export, Settings, Close book and the save dot.
+  then Search (command palette), Export, Settings, Close book and the save dot. Rail buttons are found by
+  `aria-label`; their tooltip (label and shortcut) is drawn by CSS from `data-tip`, so there is no `title`.
 - `useApp.module` is the active page. Each page renders inside its own `ErrorBoundary` keyed by module.
-- Global shortcuts (in `Workspace`): F11 or Ctrl+Shift+F focus mode, Esc leaves it, Ctrl+S flushes all.
+- Global shortcuts (in `Workspace`): F11 or Ctrl+Shift+F focus mode, Esc leaves it, Ctrl+S flushes all,
+  Ctrl+1…7 open the sections in rail order, Ctrl+K opens the command palette, Ctrl+, opens Settings.
+- **Command palette** (`components/CommandPalette.tsx`, `useApp.paletteOpen`): one search over sections,
+  chapters, characters, lore entries, places and actions (new chapter, new character, new lore entry, switch
+  theme, focus mode, export, settings, close book). Every word typed must match (`lib/search.ts`); titles that
+  start with the query come first, at most 6 per group. Arrow keys move, Enter opens, Esc closes. Lore entries
+  and places open through `openLore(id)` / `openPlace(id)` (`focusLoreId` / `focusPlaceId`), like
+  `openCharacter`.
 - Other pages can navigate with `setModule(id)`, `selectChapter(id)` (opens the Manuscript) or
   `openCharacter(id)` (opens Characters with that character selected via `focusCharacterId`).
 
@@ -129,7 +140,9 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
 `components/OverviewModule.tsx`
 
 - A board of chapter cards: number, title, status, words, summary (editable), AI state.
-- Header: chapter count, total words, progress toward `wordTarget`, counts per status.
+- Header: chapter count, total words, progress toward `wordTarget`, counts per status. The status counts
+  are buttons: click one to show only that status, click it again to show all.
+- Each card has a coloured strip in its status colour and the word count next to the title.
 - Search (title and summary) and filters (status, or "AI notes out of date").
 - Cards render 60 at a time and load more when a sentinel scrolls into view (`IntersectionObserver`), so
   hundreds of chapters stay fast. Cards can be dragged to reorder.
@@ -211,7 +224,19 @@ changing it. The AI reader is big enough to have its own file: [ai-reader.md](ai
 `components/SettingsDialog.tsx`, `AppSettings` in `shared/types.ts`
 
 - **This book** (stored in the meta): title, author, language, word target, custom dictionary words.
-- **Appearance** (app settings): theme (light, sepia, dark via `data-theme`) and editor font.
+- The dialog has a section index on the left (scroll-spy: the section you are reading is highlighted) and a
+  footer with Done. `setSettingsOpen(true, 'page')` opens it at a section (the status bar's page count does).
+- **Appearance** (app settings): theme (light, sepia, dark via `data-theme`), picked from small previews
+  that use each theme's own tokens, and the manuscript font (below).
+- **Manuscript font** (`settings.editorFont`, `settings.importedFont`): "Bookerly (book serif)" is the default
+  (`serif`); its stack starts with `Bookerly`, then Iowan Old Style, Palatino and Georgia. Bookerly is Amazon's
+  proprietary font, so it is not bundled: it is used when installed on the PC or imported. **Import font…**
+  (`useFonts` in `renderer/fonts.ts`, `electron/fonts.ts`) copies .ttf/.otf/.woff/.woff2 files into
+  `userData/fonts/` after checking the file header and size (20 MB max). Family, weight and style come from the
+  file name (`parseFontFileName` in `shared/fonts.ts`: "Bookerly-BoldItalic.ttf" is Bookerly 700 italic), so a
+  family's files can be imported together. A newly imported family (other than Bookerly, which the serif
+  setting already uses) becomes the manuscript font, set as `editorFont: 'imported'`. Removing a font moves it
+  to `fonts/.trash`. The font only changes how the page looks; page breaks re-measure on their own.
 - **Writing page** (app settings, `settings.page`): book page or free layout; page size preset, width and
   height, margins (top, bottom, inside, outside, in mm), text size (pt), line spacing, paragraph style,
   justification, page breaks on/off and zoom. In free layout: font size and page width in pixels.

@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, shell } from 'electron'
 import { aiReadChapter } from './ai/reader'
 import { changedWordsSinceRead, rememberReadText } from './ai-cache'
+import { importFonts, listFonts, readFont, removeFont } from './fonts'
+import { FONT_EXTENSIONS } from '../src/shared/fonts'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
@@ -211,6 +213,20 @@ function registerIpc() {
     return setMapImage(p, res.filePaths[0])
   })
   ipcMain.handle('map:load', (_e, p: string) => loadMapImage(p))
+
+  ipcMain.handle('fonts:list', () => listFonts())
+  ipcMain.handle('fonts:import', async () => {
+    if (process.env.PEN_TEST_FONT_FILES) return importFonts(process.env.PEN_TEST_FONT_FILES.split(path.delimiter))
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Import font files',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Fonts', extensions: FONT_EXTENSIONS }]
+    })
+    if (res.canceled || !res.filePaths.length) return null
+    return importFonts(res.filePaths)
+  })
+  ipcMain.handle('fonts:read', (_e, file: string) => readFont(String(file)))
+  ipcMain.handle('fonts:remove', (_e, file: string) => removeFont(String(file)))
 
   ipcMain.handle('dictionary:load', async (_e, lang: SpellLanguage) => {
     const dir = dictionaryDir(lang)

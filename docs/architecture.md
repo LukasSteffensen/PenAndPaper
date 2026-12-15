@@ -10,6 +10,7 @@ or database. The only network calls are optional: LanguageTool (grammar), Claude
 | --- | --- |
 | Shell | Electron (main process + sandboxed renderer) |
 | UI | React 19, TypeScript (strict), plain CSS with custom properties |
+| Fonts | Inter and Newsreader (variable), bundled from `@fontsource-variable/*`, no network (see `design.md`) |
 | Editor | TipTap 3 (ProseMirror), with our own plugins for spelling, grammar and search |
 | State | zustand stores (no Redux, no React context for app state) |
 | Spelling | nspell (Hunspell) in a Web Worker, dictionaries from the `dictionary-*` npm packages |
@@ -78,6 +79,9 @@ build/                    App icons for electron-builder
   process with `net.fetch` or the Anthropic SDK, never from the renderer.
 - Navigation away from the app is blocked (`will-navigate`) and `window.open` links go to the system browser.
 - The Claude API key is stored encrypted with `safeStorage` (DPAPI on Windows) in `userData/claude-key.bin`.
+- Imported manuscript fonts live in `userData/fonts/` (`electron/fonts.ts`). The renderer gets their bytes
+  over IPC (`fonts:read`, by a name from the folder listing only) and registers them with the `FontFace` API,
+  so the CSP needs no new font source.
   The renderer can only ask *whether* a key exists and set or clear it; it never reads it back.
 - File paths and ids from the renderer are validated in the main process: ids must match
   `/^[A-Za-z0-9_-]+$/`, entity kinds must be in the known list (`project-store.ts`).

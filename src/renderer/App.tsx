@@ -9,6 +9,7 @@ import { spellClient } from './editor/spell-client'
 import { grammarClient } from './editor/grammar'
 import { useEntities } from './entities'
 import { endSession } from './ai/runner'
+import { useFonts } from './fonts'
 
 export default function App() {
   const { init, settings, settingsLoaded, project, settingsOpen } = useApp()
@@ -46,6 +47,11 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
   }, [settings.theme])
+
+  // Register the fonts imported for the manuscript (e.g. Bookerly) once at start.
+  useEffect(() => {
+    void useFonts.getState().load()
+  }, [])
 
   // Keep the spell and grammar checkers in step with the project and settings.
   useEffect(() => {
